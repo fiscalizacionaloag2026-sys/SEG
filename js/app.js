@@ -2880,7 +2880,7 @@ function vInforme(c, tipo, p) {
   c.innerHTML = migas([['Inicio', 'inicio'], ['Reportes', 'reportes'], [def[1]]]) + `<div class="tarjeta no-print"><h2>${def[1]}</h2>${R.controles || ''}
     <div class="fila-botones">
       <button class="btn" onclick="salidaInforme(S._inf,'pdf')">${ic('pdf')} PDF</button><button class="btn gris" onclick="salidaInforme(S._inf,'docx')">${ic('word')} Word</button>
-      ${R.whatsapp ? `<button class="btn wa" onclick="compartirWhatsApp(S._inf.whatsapp())">${ic('whatsapp')} WhatsApp (mensaje)</button>` : ''}
+      ${R.whatsapp ? `<button class="btn wa" onclick="${R.fotos ? 'whatsappConFotos(S._inf)' : 'compartirWhatsApp(S._inf.whatsapp())'}">${ic('whatsapp')} WhatsApp${R.fotos ? ' (mensaje + fotos)' : ' (mensaje)'}</button>` : ''}
       ${R.ia ? `<button class="btn claro" onclick="redactarIA()">${ic('ia')} Redactar con IA</button>` : ''}</div>
     ${R.editable ? '<div class="nota">Revise y ajuste los textos antes de generar el documento. Los cambios se guardan en este equipo.</div>' : ''}</div>
     ${R.editable ? `<div class="tarjeta no-print" id="inf-textos">${R.editable.map(([k, t]) => `<label class="campo-largo">${t}<textarea data-k="${k}" rows="${(R.textos[k] || '').length > 500 ? 8 : 5}">${esc(R.textos[k] || '')}</textarea></label>`).join('')}</div>` : ''}
@@ -2951,20 +2951,32 @@ const INFORMES = {
       titulo: 'Reporte Diario de Obra — ' + fechaCorta(d), nombre: 'Reporte_Diario_' + fecha, plantilla: 'Reporte_Diario.docx', clave: 'diario-' + fecha, sub: 'Diarios',
       controles: `<div class="filtros"><label>Fecha <input type="date" value="${fecha}" onchange="ir('reportes/diario/'+this.value)"></label>${lib ? '' : `<span class="pill p-amar">No hay registro del libro de obra para este día</span> <button class="btn mini" onclick="ir('libro/${fecha}')">Registrar</button>`}</div>`,
       registrar: (r, f) => registrarReporte('diario', 'Reporte diario ' + fechaCorta(d), fecha, r, f),
+      fotos,
       whatsapp: () => {
-        const t = [`*REPORTE DIARIO DE OBRA*`, `🏗️ ${S.cfg.obra}`, `📅 ${fechaLarga(d)}`, ''];
+        // Formato del reporte de campo: título, fecha, actividades sin repetir, observaciones y clima
+        const fch = String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+        const t = ['REPORTE DIARIO DE ACTIVIDADES', 'Fecha: ' + fch];
+        const vistas = new Set(), acts = [];
+        const agregarAct = (x) => {
+          const s = String(x || '').replace(/^[\s\-•·*]+/, '').trim().replace(/\.$/, '');
+          const k = norm(s).replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ');
+          if (s && k && !vistas.has(k)) { vistas.add(k); acts.push(s); }
+        };
         if (lib) {
-          t.push(`🌤️ *Clima:* ${climaTxt(lib.clima)}${lib.incidencias_clima ? ' — ' + lib.incidencias_clima : ''}`);
-          t.push(`👷 *Personal:* ${totP}${per.length ? '\n' + per.map(x => `   • ${x.cargo}: ${x.cantidad}`).join('\n') : ''}`);
-          t.push(`🚜 *Equipos:* ${totE}${eq.length ? '\n' + eq.map(x => `   • ${x.equipo}: ${x.cantidad}`).join('\n') : ''}`);
-          const acts = (lib.actividades || []).filter(a => a.descripcion);
-          if (acts.length) t.push(`🔨 *Actividades:*\n` + acts.map(a => `   • ${a.descripcion}${a.bloque ? ' (' + a.bloque + ')' : ''}${a.cantidad !== '' && a.cantidad !== undefined ? ' — ' + a.cantidad + ' ' + (a.unidad || '') : ''}`).join('\n'));
-          if (lib.avance_dia) t.push(`📈 *Avance:* ${lib.avance_dia}`);
-          if (lib.observaciones) t.push(`⚠️ *Observaciones:* ${lib.observaciones}`);
+          (lib.actividades || []).forEach(a => agregarAct(a.descripcion + (a.bloque ? ' en ' + a.bloque.replace(/^Bloque /i, 'bloque ') : '')));
+          String(lib.avance_dia || '').replace(/\.\s+(?=[A-ZÁÉÍÓÚÑ])/g, '.\n').split(/\n+/).forEach(agregarAct);
         }
-        if (fotos.length) t.push(`📷 *Fotografías:* ${fotos.length}${bloquesFotos.length ? ' (' + bloquesFotos.join(', ') + ')' : ''}`);
-        if (notas.length) t.push(`📝 *Notas de fiscalización:* ${notas.length}\n` + notas.slice(0, 8).map(n => `   • ${n.titulo} — ${n.estado}`).join('\n'));
-        t.push('', `_Resumen:_ ${resumen()}`, '', `Fiscalización: ${S.cfg.fiscalizacion || 'SEG Smart Engineering'} · ${S.yo.nombre || ''}`);
+        fotos.forEach(f => agregarAct(f.actividad || (f.fase == 2 && f.rub ? f.rub.d + ' en ' + (f.bloque || '').replace(/^Bloque /i, 'bloque ') : '')));
+        if (acts.length) acts.forEach(a => t.push('-' + a + '.'));
+        else t.push('-Sin actividades registradas.');
+        if (lib && lib.observaciones) t.push('OBSERVACIONES:', '-' + lib.observaciones.trim());
+        t.push('CLIMA:');
+        if (lib) {
+          const jor = [['Mañana', lib.clima_manana], ['Tarde', lib.clima_tarde], ['Noche', lib.clima_noche]].filter(x => x[1]);
+          if (jor.length) jor.forEach(x => t.push(x[0] + ': ' + climaTxt(x[1])));
+          else t.push('General: ' + climaTxt(lib.clima));
+          if (lib.incidencias_clima) t.push('Incidencias: ' + lib.incidencias_clima);
+        } else t.push('Sin registro en el libro de obra.');
         return t.join('\n');
       },
       async construir(previa) {
@@ -3228,6 +3240,42 @@ function generico(titulo, nombre, controles, bloques) {
 function datosComunes() {
   return { obra: S.cfg.obra || '', obra_descripcion: S.cfg.obra_desc || S.cfg.obra || '', ubicacion: S.cfg.ubicacion || '', contratante: S.cfg.contratante || '', contratista: S.cfg.contratista || '', contrato: S.cfg.contrato || '',
     fiscalizacion: S.cfg.fiscalizacion || '', administrador: S.cfg.administrador || '', fecha_informe: fechaLarga(new Date()), elaborado: S.yo.nombre || S.yo.email, cargo: S.yo.cargo || S.yo.rol };
+}
+
+
+// ---------------------------------------------------------------- WhatsApp con las fotos del día
+/** Prepara las fotos del día y abre el menú del sistema para enviarlas a WhatsApp con el texto del reporte. */
+async function whatsappConFotos(R) {
+  const texto = R.whatsapp(), fotos = (R.fotos || []).slice(0, 30);
+  try { await navigator.clipboard.writeText(texto); } catch (e) { }
+  modal('Enviar por WhatsApp', fotos.length + ' foto(s) del día', `<pre class="wa-prev">${esc(texto)}</pre><div id="wa-est" class="nota"><div class="girando" style="display:inline-block;width:16px;height:16px;border-width:3px;vertical-align:-3px"></div> Preparando las fotos…</div><div class="comp" id="wa-acc"></div>`, 520);
+  const archivos = [];
+  for (let i = 0; i < fotos.length; i++) {
+    const f = fotos[i];
+    $('#wa-est') && ($('#wa-est').innerHTML = `Preparando foto ${i + 1} de ${fotos.length}…`);
+    let b = await BD.get('archivos', 'foto:' + f.id).then(v => v && v.blob).catch(() => null);
+    if (!b) b = await imagenFoto(f, 1600);
+    if (b) archivos.push(new File([b], f.nombre || ('foto_' + (i + 1) + '.jpg'), { type: 'image/jpeg' }));
+  }
+  const est = $('#wa-est'), acc = $('#wa-acc'); if (!est) return;
+  const conArchivos = archivos.length && navigator.canShare && navigator.canShare({ files: archivos });
+  const faltan = fotos.length - archivos.length;
+  est.innerHTML = (archivos.length ? `${archivos.length} foto(s) listas.` : 'No hay fotos disponibles de este día.') + (faltan ? ` ${faltan} no se pudieron obtener (sin internet).` : '') + ' El texto ya está copiado.';
+  let h = '';
+  if (conArchivos) {
+    h += `<button class="btn wa" id="wa-todo">${ic('whatsapp')} Enviar mensaje y fotos</button>`;
+    h += `<button class="btn gris" id="wa-fotos">${ic('camara')} Enviar solo las fotos</button>`;
+    h += `<div class="nota">Elija WhatsApp y el chat del grupo. Si WhatsApp no pega el texto junto con las fotos, envíelo con «Solo el mensaje» o péguelo (ya está copiado).</div>`;
+  } else if (archivos.length) {
+    h += `<button class="btn gris" id="wa-bajar">${ic('bajar')} Descargar las ${archivos.length} fotos</button><div class="nota">Este navegador no permite compartir fotos directamente. Descárguelas y adjúntelas en WhatsApp.</div>`;
+  }
+  h += `<button class="btn ${conArchivos ? 'claro' : 'wa'}" id="wa-texto">${ic('whatsapp')} Solo el mensaje</button>`;
+  acc.innerHTML = h;
+  const compartir = (datos) => navigator.share(datos).then(() => aviso('Enviado')).catch(e => { if (e && e.name !== 'AbortError') aviso('No se pudo compartir: ' + e.message, 5000); });
+  const b1 = $('#wa-todo'); if (b1) b1.onclick = () => compartir({ files: archivos, text: texto, title: 'Reporte diario' });
+  const b2 = $('#wa-fotos'); if (b2) b2.onclick = () => compartir({ files: archivos });
+  const b3 = $('#wa-bajar'); if (b3) b3.onclick = () => archivos.forEach((a, i) => setTimeout(() => bajarBlob(a, a.name), i * 400));
+  $('#wa-texto').onclick = () => compartirWhatsApp(texto);
 }
 
 /* ===== config.js ===== */
