@@ -672,3 +672,14 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rojo)}
 .pin-b:hover .halo{stroke-width:8;opacity:1}
 .pin-b.sel .halo{stroke:#E30613!important;stroke-width:9;animation:latido 1.3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 @keyframes latido{50%{opacity:.45}}
+
+/* ---- Presupuesto ---- */
+.t-pre th small{display:block;font-weight:500;font-size:.7rem;opacity:.85}
+.t-pre td{vertical-align:middle}
+.t-pre tr.pr-n1 td{background:#4A4A4A;color:#fff;font-weight:800}.t-pre tr.pr-n1 .nota{color:#ddd}.t-pre tr.pr-n1 .pj-tog{color:#fff}
+.t-pre tr.pr-n2 td{background:#FDECEE;font-weight:700}.t-pre tr.pr-n2 td:first-child{padding-left:22px}
+.t-pre tr.pr-n3 td{background:#F7F7F7;font-weight:600}.t-pre tr.pr-n3 td:first-child{padding-left:40px}
+.t-pre tr.pr-n4 td.pr-num{padding-left:56px;color:var(--suave)}
+.pr-q{font-size:.82rem;color:var(--gris);white-space:nowrap}.pr-q span{font-size:.72rem;color:var(--suave)}
+.pr-v{font-weight:700;white-space:nowrap;border-top:1px dotted #DDD;margin-top:2px;padding-top:2px}
+@media (max-width:700px){.t-pre tr.pr-n4 td.pr-num{padding-left:10px}.t-pre tr.pr-n2 td:first-child{padding-left:10px}.t-pre tr.pr-n3 td:first-child{padding-left:16px}}

@@ -454,7 +454,7 @@ async function salir(vencida) {
 const MENU = [
   ['inicio', 'Inicio', 'inicio'], ['cronograma', 'Cronogramas', 'crono'], ['planos', 'Planos', 'pdf'], ['documentos', 'Documentos', 'carpeta'],
   ['apus', 'APUs', 'apu'], ['libro', 'Libro de Obra', 'libro'], ['reportes', 'Reportes', 'reporte'], ['notas', 'Inspecciones', 'notas'],
-  ['fotos', 'Fotografías', 'camara'], ['bloques', 'Bloques', 'bloque'], ['cantidades', 'Cantidades', 'check'],
+  ['fotos', 'Fotografías', 'camara'], ['bloques', 'Bloques', 'bloque'], ['presupuesto', 'Presupuesto', 'dinero'], ['cantidades', 'Cantidades', 'check'],
   ['montos', 'Montos', 'dinero'], ['busqueda', 'Búsqueda de rubros', 'buscar'], ['unificacion', 'Unificación de rubros', 'lista'],
   ['config', 'Configuración', 'ajustes']
 ];
@@ -503,7 +503,7 @@ function mostrar() {
   const c = $('#contenido');
   const vistas = {
     inicio: vInicio, cronograma: vCronograma, bloques: vBloques, bloque: vBloque, especialidades: vEspecialidades, capitulos: vCapitulos,
-    cantidades: vCantidades, montos: vMontos, busqueda: vBusqueda, unificacion: vUnificacion, planos: vPlanos, plano: vVisorPlano,
+    cantidades: vCantidades, presupuesto: vPresupuesto, montos: vMontos, busqueda: vBusqueda, unificacion: vUnificacion, planos: vPlanos, plano: vVisorPlano,
     fotos: vFotos, notas: vNotas, documentos: vDocumentos, apus: vApus, libro: vLibro, reportes: vReportes, config: vConfig
   };
   document.body.classList.toggle('modo-reporte', raiz === 'reportes' && partes[1] === 'avance');
@@ -581,7 +581,7 @@ function vInicio(c) {
   const atras = BLOQUES.filter(b => ['mod', 'crit'].includes(S.agB[b.id].estado));
   const sel = S.bloqueSel || 3;
   const mods = [['cronograma', 'Cronogramas', 'grafico'], ['planos', 'Planos', 'pdf'], ['documentos', 'Documentos', 'carpeta'], ['apus', 'APUs', 'apu'],
-    ['libro', 'Libro de Obra', 'libro'], ['reportes', 'Reportes', 'reporte'], ['notas', 'Inspecciones', 'notas'], ['fotos', 'Fotografías', 'camara']];
+    ['libro', 'Libro de Obra', 'libro'], ['reportes', 'Reportes', 'reporte'], ['notas', 'Inspecciones', 'notas'], ['fotos', 'Fotografías', 'camara'], ['presupuesto', 'Presupuesto', 'dinero'], ['cantidades', 'Cantidades', 'check']];
   c.innerHTML = `
     <div class="solo-movil ini-movil">
       <div class="mosaico-mod">${mods.map((m, i) => `<a class="${i === 0 ? 'principal' : ''}" onclick="ir('${m[0]}')">${ic(m[2])}<span>${m[1]}</span></a>`).join('')}</div>
@@ -3366,4 +3366,79 @@ function vBloque(c, p) {
     <div class="tarjeta"><h2>Especialidades del bloque</h2>${esps.map(e => { const ae = agregar(R.filter(r => r.e === e)); return `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:.9rem;margin-bottom:5px"><b>${esc(e)}</b><span>${fmtP(ae.realF)} / ${fmtP(ae.progF)}</span></div>${barras(ae)}</div>`; }).join('')}
       <div class="datos-bloque" style="margin-top:12px"><div>Cantidades</div><div>${a.n} rubros · ${a.ejecutadas} con avance</div><div>Monto</div><div>${fmt$(a.monto, 2)}</div></div></div></div>
     <div class="tarjeta" style="margin-top:16px"><h2>Partidas críticas del bloque</h2>${tablaCriticas(R, 8)}</div>`;
+}
+
+/* ===== presupuesto.js ===== */
+// =====================================================================  PRESUPUESTO (Bloque → Especialidad → Capítulo → Rubros)
+// En los rubros: cantidad arriba y valor abajo. En bloque, especialidad y capítulo: solo valor.
+function vPresupuesto(c) {
+  const F = S.filtros.pre = S.filtros.pre || {};
+  S.pexp = S.pexp || new Set();
+  const pal = norm(F.q || '').split(/\s+/).filter(Boolean);
+  const L = S.R.filter(r => (!F.b || String(r.b) === F.b) && (!F.e || r.e === F.e) && pal.every(p => r.k.includes(p)));
+  const ordenE = S.datos.especialidades, ordenC = S.datos.capitulos;
+  // Árbol
+  const arbol = new Map();
+  L.forEach(r => {
+    if (!arbol.has(r.b)) arbol.set(r.b, new Map());
+    const be = arbol.get(r.b); if (!be.has(r.e)) be.set(r.e, new Map());
+    const ec = be.get(r.e); if (!ec.has(r.c)) ec.set(r.c, []);
+    ec.get(r.c).push(r);
+  });
+  const ej = (r) => Math.min(r.ea, r.q);
+  const suma = (rs) => rs.reduce((s, r) => { s.v += r.monto; s.e += ej(r) * r.pu; return s; }, { v: 0, e: 0 });
+  const tot = suma(L);
+  const abierto = (k) => S.pexp.has(k) || pal.length > 0;
+  const tog = (k) => act(() => { S.pexp.has(k) ? S.pexp.delete(k) : S.pexp.add(k); mostrar(); });
+  const pct = (a, b) => b ? fmtP(a / b, 1) : '—';
+  const celdasValor = (s, total) => `<td class="n"><b>${fmt$(s.v, 2)}</b></td><td class="n">${fmt$(s.e, 2)}</td><td class="n">${fmt$(s.v - s.e, 2)}</td><td class="n">${pct(s.e, s.v)}</td><td class="n solo-escritorio">${pct(s.v, total)}</td>`;
+  const doble = (q, v, u) => `<div class="pr-q">${fmtN(q, 2)} <span>${esc(u)}</span></div><div class="pr-v">${fmt$(v, 2)}</div>`;
+  let h = '';
+  [...arbol.keys()].sort((a, b) => a - b).forEach(bid => {
+    const be = arbol.get(bid), rsB = [].concat(...[...be.values()].map(ec => [].concat(...ec.values())));
+    const kB = 'B' + bid, sB = suma(rsB);
+    h += `<tr class="pr-n1 fila" onclick="${tog(kB)}"><td colspan="3"><span class="pj-tog">${abierto(kB) ? '▾' : '▸'}</span>${esc(BLOQUE[bid] ? BLOQUE[bid].nombre : 'Bloque ' + bid)} <span class="nota">${rsB.length} rubros</span></td><td></td>${celdasValor(sB, tot.v)}</tr>`;
+    if (!abierto(kB)) return;
+    [...be.keys()].sort((a, b) => ordenE.indexOf(a) - ordenE.indexOf(b)).forEach(e => {
+      const ec = be.get(e), rsE = [].concat(...ec.values()), kE = kB + '|' + e, sE = suma(rsE);
+      h += `<tr class="pr-n2 fila" onclick="${tog(kE)}"><td colspan="3"><span class="pj-tog">${abierto(kE) ? '▾' : '▸'}</span>${esc(e)}</td><td></td>${celdasValor(sE, tot.v)}</tr>`;
+      if (!abierto(kE)) return;
+      [...ec.keys()].sort((a, b) => ordenC.indexOf(a) - ordenC.indexOf(b)).forEach(cap => {
+        const rs = ec.get(cap), kC = kE + '|' + cap, sC = suma(rs);
+        h += `<tr class="pr-n3 fila" onclick="${tog(kC)}"><td colspan="3"><span class="pj-tog">${abierto(kC) ? '▾' : '▸'}</span>${esc(cap)}</td><td></td>${celdasValor(sC, tot.v)}</tr>`;
+        if (!abierto(kC)) return;
+        rs.slice().sort((a, b) => a.n - b.n).forEach(r => {
+          const e2 = ej(r);
+          h += `<tr class="pr-n4 fila" onclick="detalleRubro(${r.n})"><td class="pr-num">${r.n}</td><td class="solo-escritorio">${esc(r.cod)}</td><td>${esc(r.d)}</td><td class="n">${fmt$(r.pu, 2)}</td>
+            <td class="n">${doble(r.q, r.monto, r.u)}</td><td class="n">${doble(e2, e2 * r.pu, r.u)}</td><td class="n">${doble(r.q - e2, (r.q - e2) * r.pu, r.u)}</td><td class="n">${pct(e2, r.q)}</td><td class="n solo-escritorio">${pct(r.monto, tot.v)}</td></tr>`;
+        });
+      });
+    });
+  });
+  const todo = () => { const s = new Set(); L.forEach(r => { s.add('B' + r.b); s.add('B' + r.b + '|' + r.e); s.add('B' + r.b + '|' + r.e + '|' + r.c); }); return s; };
+  c.innerHTML = migas([['Inicio', 'inicio'], ['Presupuesto']]) + `<div class="tarjeta" id="pre-cont"><h2>Presupuesto<span class="der">${L.length} rubros · ${fmt$(tot.v, 2)}</span></h2>
+    <div class="filtros no-pdf"><div class="buscar">${ic('buscar')}<input id="q-pre" placeholder="Buscar rubro, código o capítulo…" value="${esc(F.q || '')}"></div>
+      <select onchange="S.filtros.pre.b=this.value;mostrar()"><option value="">Todos los bloques</option>${BLOQUES.map(b => `<option value="${b.id}" ${F.b === String(b.id) ? 'selected' : ''}>${b.fuera ? 'EX' : b.id} · ${esc(b.nombre)}</option>`).join('')}</select>
+      <select onchange="S.filtros.pre.e=this.value;mostrar()"><option value="">Todas las especialidades</option>${ordenE.map(e => `<option ${F.e === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>
+    <div class="fila-botones no-pdf" style="margin:0 0 12px">
+      <button class="btn mini claro" onclick="${act(() => { S.pexp = new Set(L.map(r => 'B' + r.b)); mostrar(); })}">Ver especialidades</button>
+      <button class="btn mini claro" onclick="${act(() => { const s = todo(); [...s].forEach(k => { if (k.split('|').length === 3) s.delete(k); }); S.pexp = s; mostrar(); })}">Ver capítulos</button>
+      <button class="btn mini claro" onclick="${act(() => { S.pexp = todo(); mostrar(); })}">Expandir todo</button>
+      <button class="btn mini claro" onclick="${act(() => { S.pexp = new Set(); mostrar(); })}">Contraer todo</button>
+      <button class="btn mini" onclick="compartirPdf('#pre-cont','Presupuesto')">${ic('compartir')} PDF / Compartir</button>
+      <button class="btn mini gris" onclick="${act(() => csvPresupuesto(L))}">${ic('excel')} Excel (CSV)</button></div>
+    <div class="tabla-cont"><table class="tabla t-pre"><thead><tr><th>N°</th><th class="solo-escritorio">Código</th><th>Descripción</th><th class="n">P.U.</th>
+      <th class="n">Contractual<small>cantidad / valor</small></th><th class="n">Ejecutado<small>cantidad / valor</small></th><th class="n">Saldo<small>cantidad / valor</small></th><th class="n">% ejec.</th><th class="n solo-escritorio">% del total</th></tr></thead>
+      <tbody>${h || '<tr><td colspan="9"><div class="vacio">Sin rubros con estos filtros</div></td></tr>'}</tbody>
+      <tfoot><tr><td colspan="4">TOTAL</td>${celdasValor(tot, tot.v).replace(/<b>|<\/b>/g, '')}</tr></tfoot></table></div>
+    <div class="nota" style="margin-top:10px">Toque un bloque, especialidad o capítulo para desplegarlo. En cada rubro, arriba está la cantidad y abajo el valor; toque el rubro para ver su detalle y su APU.</div></div>`;
+  const inp = $('#q-pre');
+  inp.addEventListener('input', debounce(() => { F.q = inp.value; const pos = inp.selectionStart; mostrar(); const n = $('#q-pre'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 350));
+}
+function csvPresupuesto(L) {
+  const num = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+  const f = [['Bloque', 'Especialidad', 'Capítulo', 'N°', 'Código', 'Descripción', 'Unidad', 'Cantidad', 'P.U.', 'Valor', 'Cant. ejecutada', 'Valor ejecutado', 'Saldo']];
+  L.slice().sort((a, b) => a.b - b.b || a.n - b.n).forEach(r => { const e = Math.min(r.ea, r.q); f.push([BLOQUE[r.b] ? BLOQUE[r.b].nombre : r.bx, r.e, r.c, r.n, r.cod, r.d, r.u, num(r.q), num(r.pu), num(r.monto), num(e), num(e * r.pu), num(r.monto - e * r.pu)]); });
+  const txt = '﻿' + f.map(x => x.map(v => /[;"\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(';')).join('\n');
+  bajarBlob(new Blob([txt], { type: 'text/csv;charset=utf-8' }), 'Presupuesto_' + hoyISO() + '.csv');
 }
