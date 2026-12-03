@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#E30613">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SEG">
+<meta name="description" content="SEG Fiscalización Pro — Fiscalización de obra · SEG Smart Engineering">
+<title>SEG</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icono-192.png">
+<link rel="apple-touch-icon" href="img/icono-180.png">
+<link rel="stylesheet" href="css/app.css?v=202612022213">
+</head>
+<body>
+<div id="carga"><img src="img/logo.png" class="logo-carga" alt="SEG"><div class="girando"></div><div class="nota">Abriendo SEG…</div></div>
+<div id="ingreso" class="oculto"></div>
+<div id="app" class="oculto">
+  <aside id="lateral">
+    <div class="lateral-logo"><img src="img/logo.png" alt="SEG Smart Engineering"></div>
+    <nav id="menu"></nav>
+    <div class="lateral-pie"><div class="linea"></div>Comprometidos<br>con un mejor futuro</div>
+  </aside>
+  <div id="principal">
+    <header id="cabecera">
+      <button class="cab-menu solo-movil-f" onclick="abrirLateral()" title="Menú"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <img src="img/logo.png" class="cab-logo" alt="SEG">
+      <div class="cab-tit"><b>Proyecto: <span id="cab-obra">Unidad Educativa ALOAG</span></b><span>Fiscalización de Obra</span></div>
+      <div class="cab-fecha" id="cab-fecha"></div>
+      <button class="cab-sync" id="cab-sync" title="Sincronizar"></button>
+      <button class="cab-campana" id="cab-campana" title="Notas asignadas a mí"></button>
+      <button class="cab-usuario" id="cab-usuario" title="Mi cuenta"></button>
+    </header>
+    <main id="contenido"></main>
+  </div>
+  <nav id="nav-inf"></nav>
+</div>
+<div id="velo"></div>
+<div id="panel"></div>
+<div id="aviso"></div>
+<script src="config-servidor.js?v=202612022213"></script>
+<script src="vendor/pdf.min.js"></script>
+<script src="js/app.js?v=202612022213"></script>
+</body>
+</html>
