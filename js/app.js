@@ -2966,7 +2966,9 @@ const INFORMES = {
           (lib.actividades || []).forEach(a => agregarAct(a.descripcion + (a.bloque ? ' en ' + a.bloque.replace(/^Bloque /i, 'bloque ') : '')));
           String(lib.avance_dia || '').replace(/\.\s+(?=[A-ZÁÉÍÓÚÑ])/g, '.\n').split(/\n+/).forEach(agregarAct);
         }
-        fotos.forEach(f => agregarAct(f.actividad || (f.fase == 2 && f.rub ? f.rub.d + ' en ' + (f.bloque || '').replace(/^Bloque /i, 'bloque ') : '')));
+        const enBloque = (f) => f.bloque && f.bloque !== 'General' ? ' en ' + f.bloque.replace(/^Bloque /i, 'bloque ') : '';
+        fotos.forEach(f => agregarAct(f.actividad || f.descripcion && f.fase != 2 && f.descripcion ||
+          (f.fase == 2 && f.rub ? f.rub.d + enBloque(f) : f.fase == 3 ? 'Recepción de ' + (f.capitulo || 'obra').toLowerCase() + enBloque(f) : f.fase == 1 ? 'Revisión de diseños' + (f.especialidad && f.especialidad !== 'GENERAL' ? ' de ' + f.especialidad.toLowerCase() : '') + enBloque(f) : '')));
         if (acts.length) acts.forEach(a => t.push('-' + a + '.'));
         else t.push('-Sin actividades registradas.');
         if (lib && lib.observaciones) t.push('OBSERVACIONES:', '-' + lib.observaciones.trim());
@@ -3261,20 +3263,26 @@ async function whatsappConFotos(R) {
   const conArchivos = archivos.length && navigator.canShare && navigator.canShare({ files: archivos });
   const faltan = fotos.length - archivos.length;
   est.innerHTML = (archivos.length ? `${archivos.length} foto(s) listas.` : 'No hay fotos disponibles de este día.') + (faltan ? ` ${faltan} no se pudieron obtener (sin internet).` : '') + ' El texto ya está copiado.';
+  // Android (Chrome) permite compartir como máximo 10 archivos a la vez: se envían por grupos
+  const LOTE = 10, lotes = [];
+  for (let k = 0; k < archivos.length; k += LOTE) lotes.push(archivos.slice(k, k + LOTE));
   let h = '';
   if (conArchivos) {
-    h += `<button class="btn wa" id="wa-todo">${ic('whatsapp')} Enviar mensaje y fotos</button>`;
-    h += `<button class="btn gris" id="wa-fotos">${ic('camara')} Enviar solo las fotos</button>`;
-    h += `<div class="nota">Elija WhatsApp y el chat del grupo. Si WhatsApp no pega el texto junto con las fotos, envíelo con «Solo el mensaje» o péguelo (ya está copiado).</div>`;
+    if (lotes.length === 1) h += `<button class="btn wa" data-lote="0" data-texto="1">${ic('whatsapp')} Enviar mensaje y fotos</button><button class="btn gris" data-lote="0">${ic('camara')} Enviar solo las fotos</button>`;
+    else {
+      h += `<div class="nota"><b>WhatsApp recibe máximo 10 fotos por envío.</b> Pulse los botones en orden; cada uno abre WhatsApp con un grupo de fotos.</div>`;
+      lotes.forEach((l, k) => { h += `<button class="btn ${k ? 'gris' : 'wa'}" data-lote="${k}" ${k ? '' : 'data-texto="1"'}>${ic(k ? 'camara' : 'whatsapp')} ${k ? 'Fotos' : 'Mensaje + fotos'} ${k * LOTE + 1} a ${k * LOTE + l.length}</button>`; });
+    }
+    h += `<div class="nota">Elija WhatsApp y el chat del grupo. Si el texto no aparece junto a las fotos, use «Solo el mensaje» o péguelo (ya está copiado).</div>`;
   } else if (archivos.length) {
     h += `<button class="btn gris" id="wa-bajar">${ic('bajar')} Descargar las ${archivos.length} fotos</button><div class="nota">Este navegador no permite compartir fotos directamente. Descárguelas y adjúntelas en WhatsApp.</div>`;
   }
   h += `<button class="btn ${conArchivos ? 'claro' : 'wa'}" id="wa-texto">${ic('whatsapp')} Solo el mensaje</button>`;
   acc.innerHTML = h;
-  const compartir = (datos) => navigator.share(datos).then(() => aviso('Enviado')).catch(e => { if (e && e.name !== 'AbortError') aviso('No se pudo compartir: ' + e.message, 5000); });
-  const b1 = $('#wa-todo'); if (b1) b1.onclick = () => compartir({ files: archivos, text: texto, title: 'Reporte diario' });
-  const b2 = $('#wa-fotos'); if (b2) b2.onclick = () => compartir({ files: archivos });
-  const b3 = $('#wa-bajar'); if (b3) b3.onclick = () => archivos.forEach((a, i) => setTimeout(() => bajarBlob(a, a.name), i * 400));
+  const compartir = (datos, boton) => navigator.share(datos).then(() => { if (boton) { boton.classList.add('hecho'); boton.insertAdjacentHTML('beforeend', ' ✓'); } })
+    .catch(e => { if (e && e.name !== 'AbortError') aviso('No se pudo compartir: ' + e.message + '. Intente con menos fotos o use «Solo el mensaje».', 6000); });
+  $$('#wa-acc [data-lote]').forEach(b => b.onclick = () => { const l = lotes[+b.dataset.lote]; compartir(b.dataset.texto ? { files: l, text: texto, title: 'Reporte diario' } : { files: l }, b); });
+  const b3 = $('#wa-bajar'); if (b3) b3.onclick = () => archivos.forEach((a, k) => setTimeout(() => bajarBlob(a, a.name), k * 400));
   $('#wa-texto').onclick = () => compartirWhatsApp(texto);
 }
 
