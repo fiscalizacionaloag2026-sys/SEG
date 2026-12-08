@@ -1,6 +1,6 @@
 /* SEG Fiscalización Pro — trabajador de servicio: la app abre y funciona sin internet. */
-const VERSION = 'seg-202612032017';
-const ARCHIVOS = ['./', 'index.html', 'css/app.css?v=202612032017', 'js/app.js?v=202612032017', 'config-servidor.js?v=202612032017', 'manifest.webmanifest',
+const VERSION = 'seg-202612071948';
+const ARCHIVOS = ['./', 'index.html', 'css/app.css?v=202612071948', 'js/app.js?v=202612071948', 'config-servidor.js?v=202612071948', 'manifest.webmanifest',
   'img/logo.png', 'img/plano.jpg', 'img/icono-192.png', 'img/icono-512.png', 'img/icono-180.png',
   'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js', 'vendor/html2canvas.min.js',
   'vendor/pizzip.min.js', 'vendor/docxtemplater.js', 'plantillas/Reporte_Diario.docx', 'plantillas/Informe_Mensual.docx', 'plantillas/Informe_Planilla.docx'];
@@ -15,8 +15,15 @@ self.addEventListener('fetch', e => {
   if (u.hostname === 'drive.google.com' && u.pathname === '/thumbnail') {
     e.respondWith(caches.open('seg-miniaturas').then(async c => {
       const r = await c.match(e.request);
-      const red = fetch(e.request).then(x => { if (x && (x.ok || x.type === 'opaque')) c.put(e.request, x.clone()); return x; }).catch(() => r);
-      return r || red;
+      if (r) return r;
+      try { const x = await fetch(e.request); if (x && (x.ok || x.type === 'opaque')) c.put(e.request, x.clone()); return x; }
+      catch (err) {
+        // Sin internet: cualquier tamaño guardado de la misma foto sirve
+        const id = u.searchParams.get('id'), ks = await c.keys();
+        const k = ks.find(q => new URL(q.url).searchParams.get('id') === id);
+        if (k) return c.match(k);
+        throw err;
+      }
     }));
     return;
   }

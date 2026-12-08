@@ -3,6 +3,7 @@
 'use strict';
 // =====================================================================  ÍCONOS
 const IC = {
+  copiar: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/>',
   inicio:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
   plano:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
   crono:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 13h2M11 13h2M15 13h2M7 17h2M11 17h2"/>',
@@ -105,6 +106,28 @@ function aviso(t, ms) {
   clearTimeout(aviso._t); aviso._t = setTimeout(() => a.classList.remove('ver'), ms || 2600);
 }
 function abrirUrl(u) { window.open(u, '_blank', 'noopener'); }
+// ---------------------------------------------------------------- Tipo oración para descripciones de rubros
+const SIGLAS = new Set('PVC HG HD PEAD PE INEN EMT THHN THW TTU AWG NEC MDF UPS LED TV CCTV UTP STP GLP AC DC ASTM ACI AISC AWS CNEL EEQ MT BT ATS IP UV SFP POE POE+ RJ45 RJ11 FO ODF PDU NVR DVR HDMI USB VGA WIFI LAN WAN SAT FAT HVAC VRF EPP SSHH SS.HH GPS PB PA NPT ANSI ISO NFPA API IPC CAT6 CAT6A SO-SO E/C TDP TPD UF CFM HP KVA KW BTU PSI RPM II III IV VI VII VIII IX XI XII'.split(' '));
+function tipoOracion(t) {
+  if (typeof t !== 'string' || !t.trim()) return t;
+  const lim = t.replace(/\s+/g, ' ').trim();
+  const letras = lim.replace(/[^A-Za-zÁÉÍÓÚÑÜáéíóúñü]/g, '');
+  const mayus = letras.replace(/[^A-ZÁÉÍÓÚÑÜ]/g, '').length;
+  const todoMayus = letras.length > 3 && mayus / letras.length > 0.75;
+  let r = lim.split(' ').map(w => {
+    const l = w.replace(/[^A-Za-zÁÉÍÓÚÑÜáéíóúñü]/g, '');
+    const limpio = w.replace(/^[("'“¿¡]+|[)"'”.,;:!?\-]+$/g, '').toUpperCase();
+    if (SIGLAS.has(limpio)) return w.toUpperCase();
+    if (todoMayus && /^[YAOEU]$/.test(w)) return w.toLowerCase();  // conjunciones y preposiciones sueltas
+    if (l.length <= 1) return w;                                   // Ø12, A36, 3/4", x
+    if (!todoMayus && /[A-ZÁÉÍÓÚÑÜ]/.test(l.slice(1))) return w;  // siglas o unidades escritas a propósito: MPa, FAT/SAT
+    return w.toLowerCase();
+  }).join(' ');
+  r = r.replace(/^([^A-Za-zÁÉÍÓÚÑÜáéíóúñü]*)([a-záéíóúñü])/, (m, a, b) => a + b.toUpperCase());
+  r = r.replace(/([.!?]\s+)([a-záéíóúñü])/g, (m, a, b) => a + b.toUpperCase());
+  return r;
+}
+
 /* ===== nucleo.js ===== */
 // =====================================================================  ÍCONOS ADICIONALES
 Object.assign(IC, {
@@ -135,6 +158,25 @@ const IMG_LOGO = 'img/logo.png';
 const IMG_PLANO = 'img/plano.jpg';
 // Círculos numerados de la imagen del proyecto (coordenadas en píxeles de img/plano.jpg, 1751 × 898)
 const PINES = { 1: [[1019, 702]], 2: [[1093, 601]], 3: [[1309, 569]], 4: [[1188, 424]], 5: [[1148, 259]], 6: [[1370, 132]], 7: [[1082, 141]], 8: [[695, 221], [862, 262], [547, 288]], 9: [[606, 166]], 10: [[162, 118]], 11: [[341, 127]], 12: [[380, 292], [224, 307], [423, 483], [262, 493]], 13: [[285, 217]], 14: [[176, 623]], 15: [[157, 684]], 16: [[571, 668]] };
+/** Etiquetas del cuadro de áreas para cada círculo (mismo orden que PINES). [número del cuadro, nombre, nombre completo, posición] */
+const ETIQUETAS = {
+  1: [['20', 'Portal de ingreso', 'Bloque (20) Portal de ingreso', 'i']],
+  2: [['20', 'Administración', 'Bloque (20) Administración', 'a']],
+  3: [['19', 'Taller automotriz', 'Bloque (19) Taller de mecánica automotriz', 'b']],
+  4: [['18', 'Sala de profesores', 'Bloque (18) Sala de profesores', 'd']],
+  5: [['17', 'SUM - Comedor', 'Bloque (17) Sala de uso múltiple - Comedor', 'b']],
+  6: [['16', 'Vestidor - Bodega', 'Bloque (16) Vestidor - Bodega', 'b']],
+  7: [['15', 'Bar', 'Bloque (15) de Bar', 'b']],
+  8: [['13', 'Ed. Inicial 2', 'Bloque (13) Educación inicial 2', 'b'], ['12', 'Ed. Inicial 3', 'Bloque (12) Educación inicial 3', 'b'], ['14', 'Ed. Inicial 1', 'Bloque (14) Educación inicial 1', 'b']],
+  9: [['10 y 11', 'Aulas repotenciación', 'Bloque (10 y 11) de aulas - Repotenciación', 'a']],
+  10: [['9', 'Lab. Química y Física', 'Bloque (9) Laboratorios de química y física', 'l', [120, 118]]],
+  11: [['8', 'Lab. Tecnología e Idiomas', 'Bloque (8) Laboratorios de tecnología e idiomas', 'a']],
+  12: [['5', '12 Aulas A', 'Bloque (5) 12 aulas A', 'b', [302, 300]], ['5', '', 'Bloque (5) 12 aulas A'], ['6', '12 Aulas B', 'Bloque (6) 12 aulas B', 'b', [342, 488]], ['6', '', 'Bloque (6) 12 aulas B']],
+  13: [['4 y 7', 'Gradas (2U)', 'Bloque (4 y 7) de gradas (2U)', 'd']],
+  14: [['3', 'Bombas y cisterna', 'Bloque (3) Cuarto de bombas y cisterna · Cuarto de máquinas', 'd']],
+  15: [['2', 'Generador y transf.', 'Bloque (2) Generador y transformador', 'd']],
+  16: [['1', 'Biblioteca', 'Bloque (1) Biblioteca', 'b']]
+};
 const VERSION_APP = '1.0.0';
 
 // =====================================================================  ESTADO
@@ -275,6 +317,10 @@ async function sincronizar(silencioso, forzarDatos) {
         await BD.put('reg', reg, t + '|' + reg.id);
       }
     }
+    if (res.permisos && res.permisos.join() !== S.permisos.join()) {   // el administrador cambió los permisos de su cargo
+      S.permisos = res.permisos; const ses = await BD.get('kv', 'sesion'); if (ses) { ses.permisos = res.permisos; await BD.put('kv', ses, 'sesion'); }
+      menuLateral();
+    }
     if ((res.rechazados || []).length) aviso(res.rechazados.length + ' cambio(s) no se aplicaron por permisos de su rol.', 5000);
     await BD.put('kv', res.ahora, 'desde');
     aplicarProyecto();
@@ -284,9 +330,18 @@ async function sincronizar(silencioso, forzarDatos) {
   S.sincronizando = false;
   await contarPendientes();
   prepararFotos(); prepararNotas();
-  if (!document.querySelector('#modal, #editor, #captura, .visor-pdf')) mostrar();
+  if (puedeRedibujar()) mostrar(); else pintarCabecera();
+  if (!error) descargaAutomatica();
   if (error && !silencioso) aviso('No se pudo sincronizar: ' + error.message, 5000);
   else if (!silencioso) aviso('Sincronizado', 1800);
+}
+/** La sincronización en segundo plano solo redibuja listas: nunca formularios, menús abiertos ni el visor. */
+function puedeRedibujar() {
+  if (document.querySelector('#modal, #editor, #captura, .visor-pdf, #panel.ver')) return false;
+  const a = document.activeElement;
+  if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return false;
+  const r = rutaActual();
+  return !/^(libro\/|fotos\/nueva|config|reportes\/)/.test(r);
 }
 function limpiarReg(r) { const o = {}; Object.keys(r).forEach(k => { if (k[0] !== '_') o[k] = r[k]; }); return o; }
 window.addEventListener('online', () => { pintarEstadoSync(); programarSync(500); });
@@ -367,8 +422,11 @@ function prepararFotos() {
     return Object.assign(f, { fecha: new Date(Number(f.fecha) || f.actualizado), bid: Number(f.bloque_id) || 0, rub: r, esp: f.especialidad || '', desc: f.descripcion || (r ? r.d : f.capitulo || '') });
   }).sort((a, b) => b.fecha - a.fecha);
 }
+const ES_MEDIDA = (n) => n.herramienta === 'cota' || n.herramienta === 'escala';
 function prepararNotas() {
-  S.notas = registros('Observaciones').sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+  const todas = registros('Observaciones');
+  S.notas = todas.filter(n => !ES_MEDIDA(n)).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+  S.cotas = todas.filter(ES_MEDIDA);
 }
 const urlFoto = (f, w) => f._local || (f.archivo_id ? urlMini(f.archivo_id, w || 600) : '');
 
@@ -536,18 +594,21 @@ function modal(titulo, sub, cuerpo, ancho) {
 
 // =====================================================================  INICIO: PLANO INTERACTIVO DEL PROYECTO
 function planoSVG(selId) {
-  let s = '';
+  let mk = '', et = '';
+  const verEt = LS.get('nombresPlano') === '1';
+  const num = (e) => !e ? '' : e[0] ? 'B' + e[0].replace(/ y /, '-') : 'Taller';
   for (const b of BLOQUES) {
     if (b.fuera) continue;
     const col = ESTADOS[S.agB[b.id].estado].c;
-    (PINES[b.id] || []).forEach(p => {
-      s += `<g class="pin-b ${selId === b.id ? 'sel' : ''}" data-b="${b.id}"><title>${esc(b.nombre)}</title>
-        <circle class="halo" cx="${p[0]}" cy="${p[1]}" r="27" fill="none" stroke="${col}" stroke-width="5"/>
-        <circle class="toque" cx="${p[0]}" cy="${p[1]}" r="30" fill="transparent"/></g>`;
+    (PINES[b.id] || []).forEach((p, i) => {
+      const e = (ETIQUETAS[b.id] || [])[i], q = e && e[4] || p;
+      if (e && e[1]) et += `<span class="et-pin et-${e[3]}" data-b="${b.id}" style="left:${(q[0] / 17.51).toFixed(2)}%;top:${(q[1] / 8.98).toFixed(2)}%" title="${esc(e[2])}">${esc(e[1])}</span>`;
+      mk += `<span class="pin-b mk ${selId === b.id ? 'sel' : ''}" data-b="${b.id}" style="left:${(p[0] / 17.51).toFixed(2)}%;top:${(p[1] / 8.98).toFixed(2)}%;--c:${col}" title="${esc(e ? e[2] : b.nombre)}">${esc(num(e) || 'B' + b.id)}</span>`;
     });
   }
-  return `<div class="plano-caja"><img src="${IMG_PLANO}" alt="Plano general del proyecto"><svg viewBox="0 0 1751 898" preserveAspectRatio="none">${s}</svg></div>
-    <div class="leyenda">${['ok', 'aten', 'mod', 'crit', 'sin'].map(k => `<span><i style="background:${ESTADOS[k].c}"></i>${ESTADOS[k].t}</span>`).join('')}</div>`;
+  return `<div class="plano-caja ${verEt ? '' : 'sin-etiquetas'}"><img src="${IMG_PLANO}" alt="Plano general del proyecto">${mk}${et}</div>
+    <div class="leyenda">${['ok', 'aten', 'mod', 'crit', 'sin'].map(k => `<span><i style="background:${ESTADOS[k].c}"></i>${ESTADOS[k].t}</span>`).join('')}
+    <label class="check et-interruptor"><input type="checkbox" ${verEt ? 'checked' : ''} onchange="LS.set('nombresPlano', this.checked ? '1' : '0'); this.closest('.tarjeta').querySelector('.plano-caja').classList.toggle('sin-etiquetas', !this.checked)"> Mostrar nombres</label></div>`;
 }
 function activarPlano(cont) {
   $$('[data-b]', cont).forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); seleccionarBloque(+el.dataset.b); }));
@@ -565,7 +626,7 @@ function fichaBloque(id) {
   const esps = S.datos.especialidades.filter(e => R.some(r => r.e === e));
   const notasAb = (S.notas || []).filter(n => +n.bloque_id === id && n.estado !== 'Cerrada').length;
   const acc = [['cronograma', 'Ver Cronograma', 'grafico', true], ['planos', 'Ver Planos', 'pdf'], ['fotos', 'Ver Fotografías', 'camara'], ['cantidades', 'Ver Cantidades', 'lista'], ['notas', 'Notas' + (notasAb ? ' (' + notasAb + ' abiertas)' : ''), 'notas'], ['reportes', 'Reportes del Bloque', 'reporte']];
-  return `<div class="ficha-bloque"><div class="fb-cab"><div class="franja"></div><div><h3>${b.fuera ? 'Exteriores' : 'Bloque ' + id}</h3><div class="sub">${esc(b.nombre.replace(/^Bloque /, ''))}</div></div></div>
+  return `<div class="ficha-bloque"><div class="fb-cab"><div class="franja"></div><div><h3>${b.fuera ? 'Exteriores' : 'Bloque ' + id}</h3><div class="sub">${esc(b.nombre.replace(/^Bloque /, ''))}</div>${[...new Set((ETIQUETAS[id] || []).map(e => e[2]))].map(t => `<div class="fb-cuadro">${esc(t)}</div>`).join('')}</div></div>
     <div class="fb-foto" ${fotos[0] ? `style="background-image:url('${urlFoto(fotos[0], 700)}')"` : ''}>${fotos[0] ? '' : ic('imagen') + '&nbsp;Sin fotografías aún'}</div>
     <div class="datos-bloque">
       <div>Avance físico</div><div class="rojo">${fmtP(ag.realF)}</div>
@@ -665,6 +726,12 @@ function bloqueIdDeNombre(nombre) {
 
 function preparar() {
   const D = S.datos; if (!D) return;
+  if (!D._oracion) {                       // todas las descripciones y capítulos con el mismo formato (tipo oración)
+    D.capitulos = D.capitulos.map(tipoOracion);
+    D.rubros.forEach(a => { a[5] = tipoOracion(a[5]); });
+    (D.unificados || []).forEach(a => { a[3] = tipoOracion(a[3]); });
+    D._oracion = true;
+  }
   const nM = D.meses;
   S.corte = Math.min(nM, Math.max(1, D.mesCorte || 1));
   S.meses = [];
@@ -908,6 +975,7 @@ function vCrono(c, base) {
       <div class="pestanas"><button class="${tipo === 'F' ? 'activo' : ''}" onclick="S.filtros.cro.tipo='F';mostrar()">Físico</button><button class="${tipo === 'V' ? 'activo' : ''}" onclick="S.filtros.cro.tipo='V';mostrar()">Valorado</button></div>
       <div class="pestanas"><button class="${vista === 'project' ? 'activo' : ''}" onclick="S.filtros.cro.vista='project';mostrar()">Diagrama de Gantt (Project)</button><button class="${vista === 'curva' ? 'activo' : ''}" onclick="S.filtros.cro.vista='curva';mostrar()">Curva S</button><button class="${vista === 'tabla' ? 'activo' : ''}" onclick="S.filtros.cro.vista='tabla';mostrar()">Tabla</button></div>
       <button class="btn claro" style="margin-bottom:14px" onclick="compartirPdf('#cr','${vista === 'curva' ? 'Curva S' : vista === 'tabla' ? 'Cronograma' : 'Diagrama de Gantt'} ${tipo === 'V' ? 'valorado' : 'fisico'}')">${ic('compartir')} PDF / Compartir</button>
+      <button class="btn claro" style="margin-bottom:14px" onclick="${act(() => { const F = S.filtros.cro || {}; S.rep = { tipo: F.b ? 'bloque' : F.e ? 'especialidad' : 'general', b: F.b || '', e: F.e || '', ym: '', fase: '' }; ir('reportes/avance'); })}">${ic('reporte')} Crear reporte</button>
     </div>
     <div class="rejilla g-kpi" style="margin-bottom:14px">
       <div class="tarjeta kpi" style="box-shadow:none;border:1px solid var(--borde)">${donut(tipo === 'V' ? ag.realV : ag.realF, tipo === 'V' ? '#2F6FDE' : '#1E9E4A', 58)}<div><div class="lbl">Ejecutado ${tipo === 'V' ? 'valorado' : 'físico'}</div><div class="det">Programado al corte: <b>${fmtP(tipo === 'V' ? ag.progV : ag.progF)}</b></div></div></div>
@@ -1960,9 +2028,11 @@ function itemPlano(p) {
 const COLOR_ESTADO = { 'Abierta': '#E30613', 'En proceso': '#F28C28', 'Corregida': '#2F6FDE', 'Cerrada': '#1E9E4A' };
 const ESTADOS_NOTA = ['Abierta', 'En proceso', 'Corregida', 'Cerrada'];
 const HERRAMIENTAS = [['mover', 'Mover / seleccionar', 'mano'], ['punto', 'Punto', 'punto'], ['flecha', 'Flecha', 'flecha'], ['rect', 'Rectángulo', 'rect'], ['nube', 'Nube', 'nubeo'],
-  ['texto', 'Texto', 'texto'], ['foto', 'Foto', 'camara'], ['audio', 'Audio', 'audio'], ['firma', 'Firma', 'firma']];
+  ['texto', 'Texto', 'texto'], ['foto', 'Foto', 'camara'], ['audio', 'Audio', 'audio'], ['firma', 'Firma', 'firma'], ['cota', 'Cota (medida)', 'regla'], ['escala', 'Escala', 'escala']];
+IC.regla = '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>';
+IC.escala = '<path d="M3 12h18M3 8v8M21 8v8M8 10v4M13 10v4M17 11v2"/>';
 IC.mano = '<path d="M8 13V5.5a1.5 1.5 0 013 0V12M11 11V4.5a1.5 1.5 0 013 0V12M14 11.5V6a1.5 1.5 0 013 0v8a7 7 0 01-7 7h-.5A6.5 6.5 0 015 17.6L3.4 14a1.5 1.5 0 012.6-1.4L8 15"/>';
-const V = { pdf: null, pag: 1, zoom: 1, occ: null, herr: 'mover', texto: null, coincidencias: [], filtroEstados: new Set(ESTADOS_NOTA), notasVisibles: true, render: null };
+const V = { pdf: null, pag: 1, zoom: 1, occ: null, herr: 'mover', texto: null, coincidencias: [], filtroEstados: new Set(ESTADOS_NOTA), notasVisibles: LS.get('verNotas') !== '0', cotasVisibles: LS.get('verCotas') !== '0', render: null };
 
 async function vVisorPlano(c, p) {
   const id = p[0], pl = S.planos.find(x => x.id === id);
@@ -1975,7 +2045,8 @@ async function vVisorPlano(c, p) {
       <div class="vp-tit"><b>${esc(pl.titulo)}</b><span>${esc(BLOQUE[pl.bid] ? BLOQUE[pl.bid].nombre : 'General')} · ${esc(pl.esp)}</span></div>
       <div class="vp-grupo"><button class="vp-b" data-a="pagAnt">${ic('izq')}</button><span id="vp-pag">–</span><button class="vp-b" data-a="pagSig">${ic('der')}</button></div>
       <div class="vp-grupo"><button class="vp-b" data-a="zMenos">${ic('zoomMenos')}</button><span id="vp-zoom">–</span><button class="vp-b" data-a="zMas">${ic('zoomMas')}</button><button class="vp-b txt" data-a="ajustar">Ajustar</button></div>
-      <div class="vp-grupo"><button class="vp-b" data-a="buscar" title="Buscar en el plano">${ic('buscar')}</button><button class="vp-b" data-a="capas" title="Capas">${ic('capas')}</button><button class="vp-b" data-a="notas" title="Lista de notas">${ic('notas')}<i class="burbuja" id="vp-nn"></i></button></div>
+      <div class="vp-grupo"><button class="vp-b" data-a="buscar" title="Buscar en el plano">${ic('buscar')}</button><button class="vp-b" data-a="capas" title="Capas">${ic('capas')}</button><button class="vp-b" data-a="notas" title="Lista de notas">${ic('notas')}<i class="burbuja" id="vp-nn"></i></button>
+        <button class="vp-b txt ${V.notasVisibles || V.cotasVisibles ? 'activo' : ''}" data-a="anot" id="vp-anot" title="Encender o apagar las anotaciones">${ic('ojo')}<span id="vp-anot-t">${V.notasVisibles || V.cotasVisibles ? 'Anotaciones: sí' : 'Anotaciones: no'}</span></button></div>
     </div>
     ${puede('notas') ? `<div class="vp-herr">${HERRAMIENTAS.map(h => `<button data-h="${h[0]}" class="${h[0] === 'mover' ? 'activo' : ''}" title="${h[1]}">${ic(h[2])}<span>${h[1].split(' /')[0]}</span></button>`).join('')}</div>` : ''}
     <div class="vp-area"><div class="vp-cuerpo" id="vp-cuerpo"><div class="vp-cargando" id="vp-estado"><div class="girando"></div>Abriendo plano…</div><div class="vp-pagina" id="vp-pagina"><canvas id="vp-canvas"></canvas><svg id="vp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></div></div>
@@ -2032,6 +2103,15 @@ function accionVisor(a) {
   if (a === 'buscar') panelBuscar();
   if (a === 'capas') panelCapas();
   if (a === 'notas') panelNotasPlano();
+  if (a === 'anot') {
+    const ver = !(V.notasVisibles || V.cotasVisibles);
+    V.notasVisibles = V.cotasVisibles = ver; LS.set('verNotas', ver ? '1' : '0'); LS.set('verCotas', ver ? '1' : '0');
+    actualizarBotonAnot(); pintarNotasPlano(); aviso(ver ? 'Anotaciones visibles' : 'Anotaciones ocultas', 1500);
+  }
+}
+function actualizarBotonAnot() {
+  const b = $('#vp-anot'); if (!b) return; const ver = V.notasVisibles || V.cotasVisibles;
+  b.classList.toggle('activo', ver); $('#vp-anot-t').textContent = ver ? 'Anotaciones: sí' : 'Anotaciones: no';
 }
 function zoomA(z, cx, cy) {
   const cu = $('#vp-cuerpo'); if (!cu) return;
@@ -2068,6 +2148,8 @@ function activarGestos() {
   svg.addEventListener('pointerup', () => {
     if (!tr) return; const t = tr; tr = null;
     if (Math.hypot(t.p[1][0] - t.p[0][0], t.p[1][1] - t.p[0][1]) < 0.01) { pintarNotasPlano(); return; }
+    if (t.h === 'cota') return crearCota(t.p);
+    if (t.h === 'escala') return calibrarEscala(t.p);
     nuevaNotaPlano(t.h, t.p);
   });
 }
@@ -2083,6 +2165,7 @@ function pintarNotasPlano(temporal) {
     const sw = ancho * esc2;
     if (h === 'flecha') { const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L = 14 * esc2; return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col}" stroke-width="${sw}"/><path d="M${b[0]},${b[1]} L${b[0] - L * Math.cos(ang - .45)},${b[1] - L * Math.sin(ang - .45)} L${b[0] - L * Math.cos(ang + .45)},${b[1] - L * Math.sin(ang + .45)}Z" fill="${col}"/>`; }
     if (h === 'rect') return `<rect x="${Math.min(a[0], b[0])}" y="${Math.min(a[1], b[1])}" width="${Math.abs(b[0] - a[0])}" height="${Math.abs(b[1] - a[1])}" fill="${col}" fill-opacity=".08" stroke="${col}" stroke-width="${sw}"/>`;
+    if (h === 'cota' || h === 'escala') return lineaCota(a, b, col, h === 'escala' ? 'escala…' : '', esc2);
     if (h === 'nube') return `<path d="${rutaNube(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), 9 * esc2)}" fill="${col}" fill-opacity=".06" stroke="${col}" stroke-width="${sw}"/>`;
     return '';
   };
@@ -2096,12 +2179,65 @@ function pintarNotasPlano(temporal) {
       <g transform="translate(${ancla[0]},${ancla[1]}) scale(${esc2})"><path d="M0,0 C-9,-11 -13,-16 -13,-23 A13,13 0 1 1 13,-23 C13,-16 9,-11 0,0Z" fill="${col}" stroke="#fff" stroke-width="2"/>
       <text x="0" y="-19" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">${({ foto: '📷', audio: '🎤', firma: '✍' })[n.herramienta] || (notasDelPlano().indexOf(n) + 1)}</text></g></g>`;
   });
-  if (temporal) h += forma(temporal.h, temporal.p, '#E30613', 3);
+  if (V.cotasVisibles) cotasDelPlano().filter(n => (+n.pagina || 1) === V.pag && n.herramienta === 'cota').forEach(n => {
+    const p = (n.geom && n.geom.p) || []; if (p.length < 2) return;
+    h += `<g class="cota-plano" data-id="${n.id}">${lineaCota(P(p[0]), P(p[1]), '#1F4E79', n.descripcion || '', esc2)}</g>`;
+  });
+  if (temporal) h += forma(temporal.h, temporal.p, temporal.h === 'cota' ? '#1F4E79' : '#E30613', 3);
   (V.coincidencias || []).filter(m => m.pag === V.pag).forEach(m => { h += `<rect x="${m.r[0] * 1000}" y="${m.r[1] * H}" width="${m.r[2] * 1000}" height="${m.r[3] * H}" fill="#FFE600" fill-opacity=".45" stroke="#E3A600" stroke-width="${1.5 * esc2}"/>`; });
   svg.innerHTML = h;
   $$('.nota-plano', svg).forEach(g => g.addEventListener('click', e => { if (V.herr !== 'mover') return; e.stopPropagation(); detalleNota(g.dataset.id); }));
+  $$('.cota-plano', svg).forEach(g => g.addEventListener('click', e => { if (V.herr !== 'mover') return; e.stopPropagation(); editarCota(g.dataset.id); }));
+  const es = escalaPlano(); const et = $('#vp-escala'); if (et) et.textContent = es ? 'Escala calibrada' : '';
   const nn = $('#vp-nn'); if (nn) { const k = notasDelPlano().filter(n => n.estado !== 'Cerrada').length; nn.textContent = k || ''; nn.style.display = k ? '' : 'none'; }
 }
+// ---------------------------------------------------------------- Cotas (medidas) y escala
+function cotasDelPlano() { return (S.cotas || []).filter(n => n.origen === 'plano' && n.origen_id === V.plano.id && !n.eliminado); }
+/** Línea de cota con remates a 45° y el texto de la medida sobre la línea. */
+function lineaCota(a, b, col, texto, k) {
+  const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), nx = -Math.sin(ang), ny = Math.cos(ang), L = 7 * k, sw = 2 * k;
+  const tick = (p) => `<line x1="${p[0] - L * (Math.cos(ang) - nx) * .7}" y1="${p[1] - L * (Math.sin(ang) - ny) * .7}" x2="${p[0] + L * (Math.cos(ang) - nx) * .7}" y2="${p[1] + L * (Math.sin(ang) - ny) * .7}" stroke="${col}" stroke-width="${sw * 1.4}"/>`;
+  const ext = (p) => `<line x1="${p[0] - nx * L * 1.6}" y1="${p[1] - ny * L * 1.6}" x2="${p[0] + nx * L * 1.6}" y2="${p[1] + ny * L * 1.6}" stroke="${col}" stroke-width="${sw * .7}"/>`;
+  let deg = ang * 180 / Math.PI; if (deg > 90 || deg < -90) deg += 180;
+  const mx = (a[0] + b[0]) / 2 + nx * 9 * k, my = (a[1] + b[1]) / 2 + ny * 9 * k;
+  return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col}" stroke-width="${sw}"/>${ext(a)}${ext(b)}${tick(a)}${tick(b)}
+    <line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="transparent" stroke-width="${14 * k}"/>
+    ${texto ? `<text x="${mx}" y="${my}" transform="rotate(${deg} ${mx} ${my})" text-anchor="middle" dominant-baseline="middle" font-size="${14 * k}" font-weight="800" fill="${col}" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(texto)}</text>` : ''}`;
+}
+/** Longitud en puntos del PDF de un segmento con coordenadas normalizadas. */
+function largoPts(p) { return Math.hypot((p[1][0] - p[0][0]) * V.base.width, (p[1][1] - p[0][1]) * V.base.height); }
+function escalaPlano() {
+  const e = (S.cotas || []).filter(n => n.herramienta === 'escala' && n.origen_id === V.plano.id && (+n.pagina || 1) === V.pag && !n.eliminado).sort((a, b) => b.actualizado - a.actualizado)[0];
+  if (!e || !e.geom || !e.geom.p) return null;
+  const m = parseFloat(String(e.descripcion).replace(',', '.')), pts = largoPts(e.geom.p);
+  return m > 0 && pts > 0 ? m / pts : null;
+}
+async function crearCota(p) {
+  if (!puede('notas')) return aviso('Su rol no permite agregar cotas');
+  const k = escalaPlano();
+  const sug = k ? (largoPts(p) * k).toFixed(2) + ' m' : '';
+  const med = prompt(k ? 'Medida de la cota (calculada con la escala; puede corregirla):' : 'Medida de la cota (ej.: 3,25 m). Para que se calcule sola, calibre antes la escala con la herramienta «Escala».', sug);
+  if (med === null || !med.trim()) { pintarNotasPlano(); return; }
+  await guardarReg('Observaciones', { id: uid(), origen: 'plano', origen_id: V.plano.id, origen_nombre: V.plano.titulo, pagina: V.pag, herramienta: 'cota', geom: { p }, titulo: 'Cota', descripcion: med.trim(), estado: '', bloque_id: V.plano.bid, especialidad: V.plano.esp, creado: Date.now(), creado_por: S.yo.email, historial: [] });
+  prepararNotas(); pintarNotasPlano();
+}
+async function calibrarEscala(p) {
+  if (!puede('notas')) return aviso('Su rol no permite calibrar la escala');
+  const med = prompt('Escala: ¿cuántos metros mide la línea que acaba de trazar? (dibújela sobre una cota conocida del plano)', '');
+  const m = parseFloat(String(med || '').replace(',', '.'));
+  if (!(m > 0)) { pintarNotasPlano(); return; }
+  await guardarReg('Observaciones', { id: uid(), origen: 'plano', origen_id: V.plano.id, origen_nombre: V.plano.titulo, pagina: V.pag, herramienta: 'escala', geom: { p }, titulo: 'Escala', descripcion: String(m), estado: '', bloque_id: V.plano.bid, creado: Date.now(), creado_por: S.yo.email, historial: [] });
+  prepararNotas(); pintarNotasPlano(); aviso('Escala calibrada: las cotas nuevas se medirán solas', 3500);
+}
+function editarCota(id) {
+  const n = tabla('Observaciones').get(id); if (!n) return;
+  if (!puede('notas')) return aviso('Cota: ' + n.descripcion);
+  modal('Cota', esc(n.origen_nombre || ''), `<div class="form-rejilla"><label class="ancho">Medida<input id="ct-m" value="${esc(n.descripcion || '')}"></label></div>
+    <div class="fila-botones"><button class="btn" id="ct-ok">${ic('guardar')} Guardar</button><button class="btn claro" id="ct-del">${ic('borrar')} Eliminar cota</button></div>`, 420);
+  $('#ct-ok').onclick = async () => { n.descripcion = $('#ct-m').value.trim(); await guardarReg('Observaciones', n); prepararNotas(); cerrarModal(); pintarNotasPlano(); };
+  $('#ct-del').onclick = async () => { await eliminarReg('Observaciones', id); prepararNotas(); cerrarModal(); pintarNotasPlano(); };
+}
+
 function rutaNube(x, y, w, h, r) {
   r = Math.max(3, Math.min(r, Math.min(w, h) / 2));
   let d = `M${x},${y}`;
@@ -2144,10 +2280,12 @@ function panelCapas() {
     if (grupos && Object.keys(grupos).length) capas = Object.keys(grupos).map(id => `<label class="check"><input type="checkbox" data-occ="${esc(id)}" ${grupos[id].visible ? 'checked' : ''}> ${esc(grupos[id].name || id)}</label>`).join('');
   }
   ladoVisor(`<h3>Capas</h3><div class="tit-sec">Capas del PDF</div>${capas || '<div class="nota">Este plano no tiene capas (CAD exportado sin capas).</div>'}
-    <div class="tit-sec">Notas de fiscalización</div><label class="check"><input type="checkbox" id="vp-vnotas" ${V.notasVisibles ? 'checked' : ''}> Mostrar notas</label>
+    <div class="tit-sec">Anotaciones</div><label class="check"><input type="checkbox" id="vp-vnotas" ${V.notasVisibles ? 'checked' : ''}> Mostrar notas de fiscalización</label>
+    <label class="check"><input type="checkbox" id="vp-vcotas" ${V.cotasVisibles ? 'checked' : ''}> Mostrar cotas (${cotasDelPlano().filter(n => n.herramienta === 'cota').length})</label>
     ${ESTADOS_NOTA.map(e => `<label class="check"><input type="checkbox" data-est="${e}" ${V.filtroEstados.has(e) ? 'checked' : ''}> <i class="punto-c" style="background:${COLOR_ESTADO[e]}"></i> ${e}</label>`).join('')}`);
   $$('[data-occ]').forEach(ch => ch.addEventListener('change', () => { V.occ.setVisibility(ch.dataset.occ, ch.checked); renderPagina(); }));
-  $('#vp-vnotas').addEventListener('change', e => { V.notasVisibles = e.target.checked; pintarNotasPlano(); });
+  $('#vp-vnotas').addEventListener('change', e => { V.notasVisibles = e.target.checked; LS.set('verNotas', e.target.checked ? '1' : '0'); actualizarBotonAnot(); pintarNotasPlano(); });
+  $('#vp-vcotas').addEventListener('change', e => { V.cotasVisibles = e.target.checked; LS.set('verCotas', e.target.checked ? '1' : '0'); actualizarBotonAnot(); pintarNotasPlano(); });
   $$('[data-est]').forEach(ch => ch.addEventListener('change', () => { ch.checked ? V.filtroEstados.add(ch.dataset.est) : V.filtroEstados.delete(ch.dataset.est); pintarNotasPlano(); }));
 }
 function panelNotasPlano() {
@@ -2394,7 +2532,7 @@ function indiceApu() {
   Object.keys(S.apu || {}).forEach(k => {
     if (k[0] === '_') return;
     const a = S.apu[k], r = S.porOf[k];
-    L.push({ n: +k, cod: r ? r.cod : '', d: a.d || (r ? r.d : ''), u: a.u || (r ? r.u : ''), pu: +a.vo || (r ? r.pu : 0), e: r ? r.e : '', c: r ? r.c : '', bx: r ? r.bx : '', r });
+    L.push({ n: +k, cod: r ? r.cod : '', d: tipoOracion(a.d || (r ? r.d : '')), u: a.u || (r ? r.u : ''), pu: +a.vo || (r ? r.pu : 0), e: r ? r.e : '', c: r ? r.c : '', bx: r ? r.bx : '', r });
   });
   L.forEach(x => { x.k = norm([x.n, x.cod, x.d, x.u, x.e, x.c].join(' ')); });
   L.sort((a, b) => a.n - b.n);
@@ -3324,7 +3462,7 @@ function vConfig(c, p) {
   if (sub === 'usuarios') return cfgUsuarios(s);
   if (sub === 'sync') return cfgSync(s);
   const y = S.yo;
-  s.innerHTML = `<div class="rejilla g-2"><div class="tarjeta"><h2>Mi cuenta</h2><div class="datos-bloque"><div>Nombre</div><div>${esc(y.nombre)}</div><div>Correo</div><div>${esc(y.email)}</div><div>Rol</div><div>${esc(y.rol)}</div><div>Cargo</div><div>${esc(y.cargo || '')}</div></div>
+  s.innerHTML = `<div class="rejilla g-2"><div class="tarjeta"><h2>Mi cuenta</h2><div class="datos-bloque"><div>Nombre</div><div>${esc(y.nombre)}</div><div>Correo</div><div>${esc(y.email)}</div><div>Cargo</div><div>${esc(y.cargo || y.rol)}</div><div>Tipo de usuario</div><div>${esc(y.rol)}</div></div>
       <div class="tit-sec">Permisos de su rol</div><div class="chips">${S.permisos.map(x => `<span class="chip">${esc(NOMBRE_PERMISO[x] || x)}</span>`).join('')}</div>
       <div class="fila-botones"><button class="btn" onclick="instalarApp()">${ic('bajar')} Instalar la app en este equipo</button><button class="btn claro" onclick="salir()">${ic('salir')} Cerrar sesión</button></div></div>
     <div class="tarjeta"><h2>Cambiar clave</h2><div class="form-rejilla"><label class="ancho">Clave actual<input type="password" id="c-act" autocomplete="current-password"></label><label class="ancho">Clave nueva (mínimo 6 caracteres)<input type="password" id="c-nue" autocomplete="new-password"></label></div>
@@ -3345,32 +3483,129 @@ function cfgProyecto(s) {
     })}">${ic('guardar')} Guardar</button>` : '<div class="nota">Solo el administrador o el director pueden editar estos datos.</div>'}</div>`;
 }
 
+const PERM_TODOS = ['ver', 'fotos', 'notas', 'notas_estado', 'libro', 'documentos', 'reportes', 'informes', 'usuarios', 'config'];
+const ROLES_BASE = { 'Administrador': PERM_TODOS, 'Director de Fiscalización': PERM_TODOS.filter(x => x !== 'usuarios'), 'Fiscalizador Residente': ['ver', 'fotos', 'notas', 'notas_estado', 'libro', 'documentos', 'reportes', 'informes'], 'Especialista': ['ver', 'fotos', 'notas', 'notas_estado', 'reportes'], 'Contratista': ['ver', 'notas_estado'], 'Entidad Contratante': ['ver', 'reportes'], 'Consulta': ['ver'] };
+const ESP_CARGO = ['', 'Arquitectura', 'Estructura', 'Eléctrico', 'Electrónico', 'Hidrosanitario', 'Mecánico', 'Ambiental', 'Seguridad y salud', 'Costos y planillas', 'Topografía', 'Geotecnia'];
+const cargosCreados = () => registros('Cargos').filter(c => !c.eliminado && c.nombre).sort((a, b) => a.nombre.localeCompare(b.nombre));
+const permisosCargo = (c) => String(c.permisos || '').split(',').map(x => x.trim()).filter(Boolean);
+function permisosUsuario(u) {
+  if (u.rol === 'Administrador') return ROLES_BASE.Administrador;
+  const c = cargosCreados().find(x => norm(x.nombre) === norm(u.cargo || ''));
+  return c && permisosCargo(c).length ? permisosCargo(c) : (ROLES_BASE[u.rol] || ['ver']);
+}
+
 function cfgUsuarios(s) {
-  const us = registros('Usuarios').sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
-  const ed = puede('usuarios');
-  const PERM = ['ver', 'fotos', 'notas', 'notas_estado', 'libro', 'documentos', 'reportes', 'informes', 'usuarios', 'config'];
-  const ROLES = { 'Administrador': PERM, 'Director de Fiscalización': PERM.filter(x => x !== 'usuarios'), 'Fiscalizador Residente': ['ver', 'fotos', 'notas', 'notas_estado', 'libro', 'documentos', 'reportes', 'informes'], 'Especialista': ['ver', 'fotos', 'notas', 'notas_estado', 'reportes'], 'Contratista': ['ver', 'notas_estado'], 'Entidad Contratante': ['ver', 'reportes'], 'Consulta': ['ver'] };
+  const us = registros('Usuarios').filter(u => !u.eliminado || u.eliminado === '').sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+  const ed = puede('usuarios'), cs = cargosCreados();
   s.innerHTML = `<div class="tarjeta"><h2>Usuarios<span class="der">${us.length}</span></h2>
-    ${ed ? `<button class="btn" onclick="${act(() => formUsuario({}))}">${ic('agregar')} Nuevo usuario</button>` : ''}
-    <div class="tabla-cont"><table class="tabla"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th class="solo-escritorio">Cargo</th><th>Estado</th></tr></thead><tbody>
-    ${us.map(u => `<tr class="${ed ? 'fila' : ''}" ${ed ? `onclick="${act(() => formUsuario(u))}"` : ''}><td>${esc(u.nombre)}</td><td>${esc(u.email)}</td><td>${esc(u.rol)}</td><td class="solo-escritorio">${esc(u.cargo || '')}</td><td>${u.activo === 'NO' ? '<span class="pill p-rojo">Inactivo</span>' : '<span class="pill p-verde">Activo</span>'}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="tarjeta" style="margin-top:16px"><h2>Roles y permisos</h2><div class="tabla-cont"><table class="tabla t-roles"><thead><tr><th>Rol</th>${PERM.map(p => `<th class="c">${esc(NOMBRE_PERMISO[p])}</th>`).join('')}</tr></thead><tbody>
-    ${Object.keys(ROLES).map(r => `<tr><td><b>${r}</b></td>${PERM.map(p => `<td class="c">${ROLES[r].includes(p) ? '✔' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+    ${ed ? `<div class="fila-botones" style="margin-top:0"><button class="btn" onclick="${act(() => formUsuario({}))}">${ic('agregar')} Nuevo usuario</button></div>` : ''}
+    <div class="tabla-cont"><table class="tabla"><thead><tr><th>Nombre</th><th>Correo (usuario)</th><th>Cargo</th><th class="solo-escritorio">Permisos</th><th>Estado</th></tr></thead><tbody>
+    ${us.map(u => `<tr class="${ed ? 'fila' : ''}" ${ed ? `onclick="${act(() => formUsuario(u))}"` : ''}><td>${esc(u.nombre)}</td><td>${esc(u.email)}</td><td>${esc(u.cargo || u.rol)}${u.cargo && u.cargo !== u.rol ? `<div class="nota">${esc(u.rol)}</div>` : ''}</td>
+      <td class="solo-escritorio nota">${permisosUsuario(u).map(x => NOMBRE_PERMISO[x] || x).join(' · ')}</td><td>${u.activo === 'NO' ? '<span class="pill p-rojo">Inactivo</span>' : '<span class="pill p-verde">Activo</span>'}</td></tr>`).join('')}</tbody></table></div>
+    ${ed ? '<div class="nota">Toque un usuario para cambiar su cargo, restablecer su clave o desactivarlo.</div>' : ''}</div>
+
+    <div class="tarjeta" style="margin-top:16px"><h2>Cargos<span class="der">${cs.length}</span></h2>
+    <div class="nota" style="margin-bottom:10px">Cree los cargos del equipo (por ejemplo «Especialista Eléctrico») y marque qué puede hacer cada uno. Al asignar el cargo a un usuario, recibe esos permisos.</div>
+    ${ed ? `<div class="fila-botones" style="margin-top:0"><button class="btn" onclick="${act(() => formCargo({}))}">${ic('agregar')} Nuevo cargo</button></div>` : ''}
+    ${cs.length ? `<div class="tabla-cont"><table class="tabla"><thead><tr><th>Cargo</th><th class="solo-escritorio">Especialidad</th><th>Permisos</th><th class="c">Usuarios</th></tr></thead><tbody>
+    ${cs.map(c => `<tr class="${ed ? 'fila' : ''}" ${ed ? `onclick="${act(() => formCargo(c))}"` : ''}><td><b>${esc(c.nombre)}</b><div class="nota">${esc(c.rol_base || '')}</div></td><td class="solo-escritorio">${esc(c.especialidad || '')}</td>
+      <td><div class="chips">${permisosCargo(c).map(x => `<span class="chip">${esc(NOMBRE_PERMISO[x] || x)}</span>`).join('')}</div></td><td class="c">${us.filter(u => norm(u.cargo || '') === norm(c.nombre)).length}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vacio">Aún no hay cargos creados. Mientras tanto se usan los roles estándar de abajo.</div>'}</div>
+
+    <div class="tarjeta" style="margin-top:16px"><h2>Roles estándar</h2><div class="tabla-cont"><table class="tabla t-roles"><thead><tr><th>Rol</th>${PERM_TODOS.map(p => `<th class="c">${esc(NOMBRE_PERMISO[p])}</th>`).join('')}</tr></thead><tbody>
+    ${Object.keys(ROLES_BASE).map(r => `<tr><td><b>${r}</b></td>${PERM_TODOS.map(p => `<td class="c">${ROLES_BASE[r].includes(p) ? '✔' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+
+function formCargo(c) {
+  const base = c.rol_base || 'Especialista';
+  let marcados = new Set(c.id ? permisosCargo(c) : ROLES_BASE[base]), tocado = !!c.id;
+  const usados = registros('Usuarios').filter(u => c.nombre && norm(u.cargo || '') === norm(c.nombre)).length;
+  const checks = () => PERM_TODOS.filter(p => p !== 'usuarios').map(p => `<label class="check"><input type="checkbox" data-p="${p}" ${marcados.has(p) ? 'checked' : ''} ${p === 'ver' ? 'disabled' : ''}> ${esc(NOMBRE_PERMISO[p])}</label>`).join('');
+  modal(c.id ? 'Editar cargo' : 'Nuevo cargo', usados ? usados + ' usuario(s) con este cargo' : '', `<div class="form-rejilla">
+    <label class="ancho">Nombre del cargo<input id="cg-nom" value="${esc(c.nombre || '')}" placeholder="Ej.: Especialista Eléctrico"></label>
+    <label>Tipo de usuario (rol base)<select id="cg-rol">${Object.keys(ROLES_BASE).filter(r => r !== 'Administrador').map(r => `<option ${r === base ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+    <label>Especialidad<select id="cg-esp">${ESP_CARGO.map(e => `<option ${e === (c.especialidad || '') ? 'selected' : ''} value="${esc(e)}">${e || '—'}</option>`).join('')}</select></label>
+    <label class="ancho">Descripción (opcional)<input id="cg-des" value="${esc(c.descripcion || '')}"></label></div>
+    <div class="tit-sec">Qué puede hacer</div><div class="rejilla-checks" id="cg-per">${checks()}</div>
+    <div class="fila-botones"><button class="btn" id="cg-ok">${ic('guardar')} Guardar cargo</button>${c.id ? `<button class="btn claro" id="cg-del">${ic('borrar')} Eliminar</button>` : ''}</div>
+    <div class="nota">Los cambios de permisos llegan a cada usuario en su siguiente sincronización.</div>`, 560);
+  $('#cg-per').addEventListener('change', () => { tocado = true; });
+  $('#cg-rol').addEventListener('change', e => { if (!tocado) { marcados = new Set(ROLES_BASE[e.target.value]); $('#cg-per').innerHTML = checks(); } });
+  $('#cg-ok').addEventListener('click', async () => {
+    const nombre = $('#cg-nom').value.trim();
+    if (!nombre) return aviso('Escriba el nombre del cargo');
+    if (Object.keys(ROLES_BASE).some(r => norm(r) === norm(nombre))) return aviso('Ese nombre es de un rol estándar; use otro (ej.: «Especialista Eléctrico»)', 4000);
+    if (cargosCreados().some(x => x.id !== c.id && norm(x.nombre) === norm(nombre))) return aviso('Ya existe un cargo con ese nombre');
+    const per = ['ver'].concat($$('#cg-per [data-p]').filter(i => i.checked && i.dataset.p !== 'ver').map(i => i.dataset.p));
+    const anterior = c.nombre;
+    const r = Object.assign(c.id ? c : { id: uid() }, { nombre, rol_base: $('#cg-rol').value, especialidad: $('#cg-esp').value, descripcion: $('#cg-des').value.trim(), permisos: per.join(',') });
+    await guardarReg('Cargos', r);
+    // si cambió el nombre, los usuarios que lo tenían pasan al nombre nuevo
+    if (anterior && norm(anterior) !== norm(nombre)) {
+      for (const u of registros('Usuarios').filter(u => norm(u.cargo || '') === norm(anterior))) {
+        try { await api('guardarUsuario', { usuario: { id: u.id, nombre: u.nombre, email: u.email, rol: r.rol_base, cargo: nombre, telefono: u.telefono, activo: u.activo !== 'NO' } }); } catch (e) { aviso('No se pudo actualizar a ' + u.email + ': ' + e.message, 5000); }
+      }
+    }
+    cerrarModal(); aviso('Cargo guardado'); sincronizar(false); mostrar();
+  });
+  if (c.id) $('#cg-del').addEventListener('click', async () => {
+    if (usados) return aviso('Antes de eliminarlo, asigne otro cargo a los ' + usados + ' usuario(s) que lo tienen', 4500);
+    if (!confirm('¿Eliminar el cargo «' + c.nombre + '»?')) return;
+    await eliminarReg('Cargos', c.id); cerrarModal(); sincronizar(false); mostrar();
+  });
+}
+
+function claveAleatoria() {
+  const L = 'abcdefghjkmnpqrstuvwxyz', N = '23456789', a = new Uint32Array(8); crypto.getRandomValues(a);
+  return 'Seg-' + [...a].slice(0, 4).map(x => L[x % L.length]).join('') + [...a].slice(4).map(x => N[x % N.length]).join('');
 }
 function formUsuario(u) {
-  const roles = S.roles.length ? S.roles : ['Administrador', 'Director de Fiscalización', 'Fiscalizador Residente', 'Especialista', 'Contratista', 'Entidad Contratante', 'Consulta'];
-  modal(u.id ? 'Editar usuario' : 'Nuevo usuario', '', `<div class="form-rejilla"><label>Nombre<input id="u-nom" value="${esc(u.nombre || '')}"></label><label>Correo (usuario)<input id="u-mail" type="email" value="${esc(u.email || '')}"></label>
-    <label>Rol<select id="u-rol">${roles.map(r => `<option ${u.rol === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label><label>Cargo<input id="u-car" value="${esc(u.cargo || '')}"></label>
-    <label>Teléfono (WhatsApp)<input id="u-tel" value="${esc(u.telefono || '')}"></label><label>${u.id ? 'Clave nueva (vacío = no cambiar)' : 'Clave'}<input id="u-cla" type="text" autocomplete="off"></label>
-    <label class="check"><input type="checkbox" id="u-act" ${u.activo === 'NO' ? '' : 'checked'}> Activo</label></div>
-    <div class="fila-botones"><button class="btn" id="u-ok">${ic('guardar')} Guardar</button></div><div class="nota">Requiere internet. La clave se guarda cifrada en el servidor.</div>`, 560);
+  const cs = cargosCreados();
+  const actual = cs.find(c => norm(c.nombre) === norm(u.cargo || '')) ? 'c:' + cs.find(c => norm(c.nombre) === norm(u.cargo || '')).id : 'r:' + (u.rol || (cs.length ? '' : 'Especialista'));
+  const opciones = (cs.length ? `<optgroup label="Cargos creados">${cs.map(c => `<option value="c:${c.id}" ${actual === 'c:' + c.id ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</optgroup>` : '') +
+    `<optgroup label="Roles estándar">${Object.keys(ROLES_BASE).map(r => `<option value="r:${r}" ${actual === 'r:' + r ? 'selected' : ''}>${r}</option>`).join('')}</optgroup>`;
+  modal(u.id ? 'Editar usuario' : 'Nuevo usuario', u.id ? esc(u.email) : 'Cree el acceso para un especialista o miembro del equipo', `<div class="form-rejilla">
+    <label>Nombre completo<input id="u-nom" value="${esc(u.nombre || '')}"></label><label>Correo (será su usuario)<input id="u-mail" type="email" value="${esc(u.email || '')}" ${u.id ? '' : 'autocomplete="off"'}></label>
+    <label>Cargo<select id="u-sel">${cs.length || u.id ? '' : '<option value="" disabled selected>Elija…</option>'}${opciones}</select></label>
+    <label id="u-car-l">Título del cargo (como sale en reportes)<input id="u-car" value="${esc(actual.startsWith('r:') ? (u.cargo || '') : '')}" placeholder="Ej.: Especialista Hidrosanitario"></label>
+    <label>Teléfono (WhatsApp)<input id="u-tel" value="${esc(u.telefono || '')}" placeholder="0991234567"></label>
+    <label>${u.id ? 'Clave nueva (vacío = no cambiar)' : 'Clave de ingreso'}<div class="fila-input"><input id="u-cla" type="text" autocomplete="off" value="${u.id ? '' : claveAleatoria()}"><button type="button" class="btn mini gris" id="u-gen">Generar</button></div></label>
+    <label class="check"><input type="checkbox" id="u-act" ${u.activo === 'NO' ? '' : 'checked'}> Activo (puede ingresar)</label></div>
+    <div class="nota" id="u-per"></div>
+    <div class="fila-botones"><button class="btn" id="u-ok">${ic('guardar')} Guardar</button>${cs.length ? '' : `<button class="btn gris" onclick="cerrarModal(); ir('config/usuarios'); setTimeout(() => formCargo({}), 300)">${ic('agregar')} Crear un cargo primero</button>`}</div>
+    <div class="nota">Requiere internet. La clave se guarda cifrada; después de guardar podrá copiarla o enviarla por WhatsApp. Cada usuario puede cambiarla en Configuración → Mi cuenta.</div>`, 600);
+  const pintar = () => {
+    const v = $('#u-sel').value, c = v.startsWith('c:') ? cs.find(x => 'c:' + x.id === v) : null;
+    $('#u-car-l').style.display = c ? 'none' : '';
+    const per = c ? permisosCargo(c) : (ROLES_BASE[v.slice(2)] || []);
+    $('#u-per').innerHTML = v ? '<b>Podrá:</b> ' + per.map(x => esc(NOMBRE_PERMISO[x] || x)).join(' · ') : '';
+  };
+  $('#u-sel').addEventListener('change', pintar); pintar();
+  $('#u-gen').addEventListener('click', () => { $('#u-cla').value = claveAleatoria(); });
   $('#u-ok').addEventListener('click', async () => {
+    const v = $('#u-sel').value; if (!v) return aviso('Elija el cargo');
+    const c = v.startsWith('c:') ? cs.find(x => 'c:' + x.id === v) : null;
+    const email = $('#u-mail').value.trim(), clave = $('#u-cla').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return aviso('Escriba un correo válido');
+    if (clave && clave.length < 6) return aviso('La clave debe tener al menos 6 caracteres');
     try {
-      const r = await api('guardarUsuario', { usuario: { id: u.id, nombre: $('#u-nom').value.trim(), email: $('#u-mail').value.trim(), rol: $('#u-rol').value, cargo: $('#u-car').value.trim(), telefono: $('#u-tel').value.trim(), clave: $('#u-cla').value, activo: $('#u-act').checked } });
+      const datos = { id: u.id, nombre: $('#u-nom').value.trim(), email, rol: c ? (c.rol_base || 'Especialista') : v.slice(2), cargo: c ? c.nombre : $('#u-car').value.trim(), telefono: $('#u-tel').value.trim(), clave, activo: $('#u-act').checked };
+      const r = await api('guardarUsuario', { usuario: datos });
       tabla('Usuarios').set(r.usuario.id, r.usuario); await BD.put('reg', r.usuario, 'Usuarios|' + r.usuario.id);
-      cerrarModal(); aviso('Usuario guardado'); mostrar();
+      cerrarModal(); mostrar();
+      if (clave) credencialesUsuario(r.usuario, clave); else aviso('Usuario guardado');
     } catch (e) { aviso(e.message, 5000); }
   });
+}
+/** Muestra el acceso recién creado para copiarlo o enviarlo por WhatsApp (lo envía el administrador). */
+function credencialesUsuario(u, clave) {
+  const url = location.origin + location.pathname.replace(/index\.html$/, '');
+  const txt = `Hola${u.nombre ? ' ' + u.nombre.split(' ')[0] : ''}, este es tu acceso a la app SEG – Fiscalización ${S.cfg.obra || ''}:\n\nEnlace: ${url}\nUsuario: ${u.email}\nClave: ${clave}\nCargo: ${u.cargo || u.rol}\n\nAbre el enlace en el celular y elige «Instalar app» o «Agregar a pantalla de inicio». Puedes cambiar tu clave en Configuración → Mi cuenta.`;
+  const tel = String(u.telefono || '').replace(/\D/g, '').replace(/^0(9\d{8})$/, '593$1');
+  modal('Acceso listo', esc(u.email), `<pre class="credenciales">${esc(txt)}</pre>
+    <div class="fila-botones"><button class="btn" id="cr-wa">${ic('whatsapp')} Enviar por WhatsApp</button><button class="btn gris" id="cr-cp">${ic('copiar')} Copiar</button></div>
+    <div class="nota">La clave no se puede volver a ver después de cerrar esta ventana; si se pierde, asigne una nueva editando el usuario.</div>`, 520);
+  $('#cr-wa').onclick = () => window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(txt), '_blank');
+  $('#cr-cp').onclick = async () => { try { await navigator.clipboard.writeText(txt); aviso('Copiado'); } catch (e) { aviso('No se pudo copiar'); } };
 }
 
 async function cfgSync(s) {
@@ -3389,9 +3624,41 @@ async function cfgSync(s) {
       <div class="nota">Todo lo que registre sin internet (fotos, notas, libro de obra) queda guardado en este equipo y se envía solo cuando vuelva la conexión. Si el mismo registro se modificó en dos equipos, se conserva la versión más reciente; los comentarios de las notas se unen.</div></div>
     <div class="tarjeta"><h2>Almacenamiento en este equipo</h2><div class="datos-bloque"><div>Espacio</div><div>${uso || '—'}</div><div>Planos y documentos guardados</div><div>${S.cacheados.size}</div>
       <div>Protección contra borrado</div><div>${persist ? '<span class="pill p-verde">Activa</span>' : `<button class="btn mini" onclick="${act(async () => { const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false; aviso(ok ? 'Almacenamiento protegido' : 'El navegador no lo permitió (instale la app para protegerlo)'); mostrar(); })}">Activar</button>`}</div></div>
+      <label class="check" style="margin:10px 0"><input type="checkbox" ${LS.get('autoOffline') === '0' ? '' : 'checked'} onchange="LS.set('autoOffline', this.checked ? '1' : '0'); if (this.checked) descargaAutomatica()"> Guardar automáticamente planos, documentos y fotos para verlos sin internet</label>
       <div class="fila-botones"><button class="btn gris" onclick="${act(() => descargarTodoOffline('planos'))}">${ic('bajar')} Guardar todos los planos sin internet</button>
+        <button class="btn gris" onclick="${act(() => descargarTodoOffline('docs'))}">${ic('bajar')} Guardar todos los documentos</button>
         <button class="btn claro" onclick="${act(async () => { if (!confirm('¿Borrar los planos y documentos guardados en este equipo? Se volverán a descargar al abrirlos.')) return; for (const k of await BD.claves('archivos')) if (String(k).indexOf('f:') === 0) await BD.del('archivos', k); S.cacheados.clear(); aviso('Archivos borrados del equipo'); mostrar(); })}">${ic('borrar')} Liberar espacio</button></div>
       <div class="tit-sec">Servidor</div><div class="nota" style="word-break:break-all">${esc(S.api)}</div><div class="nota">SEG Fiscalización Pro v${VERSION_APP}</div></div></div>`;
+}
+// ---------------------------------------------------------------- Descarga automática para trabajar sin internet
+let descargando = false;
+/** Tras cada sincronización: guarda en el equipo planos, documentos (≤30 MB) y miniaturas de fotos, uno por uno. */
+async function descargaAutomatica() {
+  if (descargando || LS.get('autoOffline') === '0' || !navigator.onLine || !S.yo) return;
+  if (navigator.connection && navigator.connection.saveData) return;
+  descargando = true;
+  try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    const pend = [...(S.planos || []), ...(S.docs || []).filter(d => !d.t || d.t <= 30 * 1048576)].filter(x => x && x.id);
+    let n = 0;
+    for (const x of pend) {
+      if (!navigator.onLine || LS.get('autoOffline') === '0') break;
+      const v = S.cacheados.has(x.id) ? await BD.get('archivos', 'f:' + x.id) : null;
+      if (v && (!x.a || v.a >= x.a)) continue;
+      try { await obtenerArchivo(x.id, x.a); n++; S.progresoOffline = n; } catch (e) { /* se reintenta en la próxima sincronización */ }
+    }
+    const hechas = new Set(JSON.parse(LS.get('minisGuardadas') || '[]'));
+    for (const f of S.fotos || []) {
+      if (!navigator.onLine) break;
+      if (!f.archivo_id || hechas.has(f.archivo_id)) continue;
+      try {
+        await Promise.all([360, 1600].map(w => fetch(urlMini(f.archivo_id, w), { mode: 'no-cors', credentials: 'include' })));
+        hechas.add(f.archivo_id);
+      } catch (e) { break; }
+    }
+    LS.set('minisGuardadas', JSON.stringify([...hechas]));
+    if (n) { pintarEstadoSync && pintarEstadoSync(); if (/^(planos|documentos|config)/.test(rutaActual()) && puedeRedibujar()) mostrar(); }
+  } finally { descargando = false; }
 }
 async function descargarTodoOffline(tipo) {
   const L = tipo === 'planos' ? S.planos : S.docs;
