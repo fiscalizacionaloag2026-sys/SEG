@@ -430,7 +430,62 @@ function prepararNotas() {
   S.notas = todas.filter(n => !ES_MEDIDA(n)).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
   S.cotas = todas.filter(ES_MEDIDA);
 }
-const urlFoto = (f, w) => f._local || (f.archivo_id ? urlMini(f.archivo_id, w || 600) : '');
+// Miniaturas de fotos de otros usuarios: las entrega el servidor (la cuenta del proyecto tiene acceso en Drive)
+// y se guardan en el equipo, así se ven en cualquier celular y también sin internet.
+const MINI = {}, MINI_COLA = new Set(), MINI_VACIA = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#E9EDF1"/></svg>');
+const tamMini = (w) => (w || 600) >= 900 ? 1600 : 360;
+function urlFoto(f, w) {
+  if (f._local) return f._local;
+  if (!f.archivo_id) return '';
+  const t = tamMini(w), k = f.archivo_id + ':' + t;
+  if (MINI[k]) return MINI[k];
+  if (t === 1600 && MINI[f.archivo_id + ':360']) { pedirMini(k); return MINI[f.archivo_id + ':360']; }   // mientras llega la grande
+  pedirMini(k); return MINI_VACIA + '#m=' + k;
+}
+let miniTemp = null;
+function pedirMini(k) { if (MINI[k] || MINI_COLA.has(k)) return; MINI_COLA.add(k); clearTimeout(miniTemp); miniTemp = setTimeout(procesarMinis, 30); }
+function ponerMini(k, url) {
+  MINI[k] = url; const id = k.split(':')[0];
+  document.querySelectorAll('img').forEach(im => {
+    const s = im.getAttribute('src') || '';
+    if (s.endsWith('#m=' + k) || (k.endsWith(':1600') && s === MINI[id + ':360'] && im.closest('.visor-foto'))) im.src = url;
+  });
+  document.querySelectorAll('[style*="#m=' + k + '"]').forEach(el => { el.style.backgroundImage = `url('${url}')`; });
+}
+let miniTrabajando = false;
+async function procesarMinis() {
+  if (miniTrabajando) return; miniTrabajando = true;
+  try {
+    while (MINI_COLA.size) {
+      const todos = [...MINI_COLA], faltan = [];
+      for (const k of todos) {                         // 1) lo que ya está guardado en el equipo
+        const [id, t] = k.split(':'); const c = await BD.get('archivos', 'mini:' + id + ':' + t);
+        if (c && c.blob) { MINI_COLA.delete(k); ponerMini(k, URL.createObjectURL(c.blob)); } else faltan.push(k);
+      }
+      if (!faltan.length) break;
+      if (!navigator.onLine || !S.token) { faltan.forEach(k => MINI_COLA.delete(k)); break; }
+      for (const t of ['360', '1600']) {               // 2) el resto, en grupos, desde el servidor
+        const grupo = faltan.filter(k => k.endsWith(':' + t)).slice(0, t === '360' ? 12 : 2);
+        if (!grupo.length) continue;
+        grupo.forEach(k => MINI_COLA.delete(k));
+        try {
+          const r = await api('miniaturas', { ids: grupo.map(k => k.split(':')[0]), ancho: +t });
+          for (const k of grupo) {
+            const b64 = r.imagenes && r.imagenes[k.split(':')[0]]; if (!b64) continue;
+            const blob = deBase64(b64, 'image/jpeg');
+            await BD.put('archivos', { blob, a: Date.now() }, 'mini:' + k.split(':')[0] + ':' + t);
+            ponerMini(k, URL.createObjectURL(blob));
+          }
+        } catch (e) { break; }
+      }
+    }
+  } finally { miniTrabajando = false; if (MINI_COLA.size && navigator.onLine) setTimeout(procesarMinis, 1500); }
+}
+/** Guarda en el equipo las miniaturas de todas las fotos (para verlas sin internet). */
+async function guardarMinisTodas() {
+  for (const f of S.fotos || []) if (f.archivo_id && !f._local) pedirMini(f.archivo_id + ':360');
+  await procesarMinis();
+}
 
 // =====================================================================  SESIÓN
 async function iniciar() {
@@ -3737,16 +3792,7 @@ async function descargaAutomatica() {
       if (v && (!x.a || v.a >= x.a)) continue;
       try { await obtenerArchivo(x.id, x.a); n++; S.progresoOffline = n; } catch (e) { /* se reintenta en la próxima sincronización */ }
     }
-    const hechas = new Set(JSON.parse(LS.get('minisGuardadas') || '[]'));
-    for (const f of S.fotos || []) {
-      if (!navigator.onLine) break;
-      if (!f.archivo_id || hechas.has(f.archivo_id)) continue;
-      try {
-        await Promise.all([360, 1600].map(w => fetch(urlMini(f.archivo_id, w), { mode: 'no-cors', credentials: 'include' })));
-        hechas.add(f.archivo_id);
-      } catch (e) { break; }
-    }
-    LS.set('minisGuardadas', JSON.stringify([...hechas]));
+    try { await guardarMinisTodas(); } catch (e) { }
     try { await indexarEspecificaciones(); } catch (e) { }
     if (n) { pintarEstadoSync && pintarEstadoSync(); if (/^(planos|documentos|config)/.test(rutaActual()) && puedeRedibujar()) mostrar(); }
   } finally { descargando = false; }
