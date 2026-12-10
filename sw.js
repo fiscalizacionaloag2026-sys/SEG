@@ -1,6 +1,6 @@
 /* SEG Fiscalización Pro — trabajador de servicio: la app abre y funciona sin internet. */
-const VERSION = 'seg-202612071948';
-const ARCHIVOS = ['./', 'index.html', 'css/app.css?v=202612071948', 'js/app.js?v=202612071948', 'config-servidor.js?v=202612071948', 'manifest.webmanifest',
+const VERSION = 'seg-202612092155';
+const ARCHIVOS = ['./', 'index.html', 'css/app.css?v=202612092155', 'js/app.js?v=202612092155', 'config-servidor.js?v=202612092155', 'manifest.webmanifest',
   'img/logo.png', 'img/plano.jpg', 'img/icono-192.png', 'img/icono-512.png', 'img/icono-180.png',
   'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js', 'vendor/html2canvas.min.js',
   'vendor/pizzip.min.js', 'vendor/docxtemplater.js', 'plantillas/Reporte_Diario.docx', 'plantillas/Informe_Mensual.docx', 'plantillas/Informe_Planilla.docx'];

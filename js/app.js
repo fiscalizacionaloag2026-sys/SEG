@@ -3,6 +3,7 @@
 'use strict';
 // =====================================================================  ÍCONOS
 const IC = {
+  usuario: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
   copiar: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/>',
   inicio:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
   plano:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
@@ -231,13 +232,14 @@ const BD = {
 };
 
 // =====================================================================  SERVIDOR
+const DISPOSITIVO = (/iPhone|iPad|Android/.exec(navigator.userAgent) || ['Computadora'])[0] + (matchMedia('(display-mode: standalone)').matches ? ' · app' : ' · navegador');
 async function api(accion, datos) {
   if (!S.api) throw new Error('Falta la dirección del servidor (Configuración).');
   if (!navigator.onLine) throw new Error('Sin internet');
   let r;
   try {
     r = await fetch(S.api, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ accion: accion, token: S.token }, datos || {})) });
+      body: JSON.stringify(Object.assign({ accion: accion, token: S.token, disp: DISPOSITIVO }, datos || {})) });
   } catch (e) { throw new Error('No hay conexión con el servidor'); }
   let j;
   try { j = await r.json(); } catch (e) { throw new Error('Respuesta inesperada del servidor (' + r.status + ')'); }
@@ -921,9 +923,9 @@ function detalleRubro(n) {
         <div>Programado al corte</div><div>${fmtP(r.pa)}</div><div>Estado</div><div>${pillEstado(estadoDe(r.pa, r.avc))}</div>
       </div>
       <div class="meses-mini" style="--m:${nM}"><div class="h l">Mes</div>${S.meses.map((x, i) => `<div class="h" ${i === S.corte - 1 ? 'style="color:var(--rojo)"' : ''}>${x.c}</div>`).join('')}
-        ${fila('Programado %', r.prog, v => v ? fmtN(v, 0) + '%' : '–')}${fila('Programado cant.', pq, v => v ? fmtN(v) : '–')}${fila('Ejecutado cant.', r.ejec, v => v ? fmtN(v) : '–')}</div>
-      ${r.act ? `<b>Actuación de fiscalización</b><div class="bloque-texto">${esc(r.act)}</div>` : ''}
-      ${r.ens ? `<b>Ensayos / pruebas / respaldos</b><div class="bloque-texto">${esc(r.ens)}</div>` : ''}
+        ${fila('Programado cant.', pq, v => v ? fmtN(v) : '–')}${fila('Ejecutado cant.', r.ejec, v => v ? fmtN(v) : '–')}</div>
+      <div class="tit-sec" style="margin-top:14px;font-size:.98rem">Especificación técnica</div>
+      ${seccionEspecificacion(r)}
       ${r.obs ? `<b>Observaciones</b><div class="bloque-texto">${esc(r.obs)}</div>` : ''}
       ${r.resp ? `<div class="nota">Responsable: ${esc(r.resp)}</div>` : ''}
       ${S.uniDe[r.n] && S.uniDe[r.n].rub.length > 1 ? `<div class="nota" style="margin-top:6px">Rubro unificado U-${S.uniDe[r.n].n}: este rubro está en ${S.uniDe[r.n].rub.length} ubicaciones, total ${fmtN(S.uniDe[r.n].q)} ${esc(r.u)} · ${fmt$(S.uniDe[r.n].monto, 2)}. <a style="color:var(--rojo);font-weight:700;cursor:pointer" onclick="cerrarModal();detalleUnificado(${S.uniDe[r.n].n})">Ver ubicaciones ›</a></div>` : ''}
@@ -973,6 +975,7 @@ function vCrono(c, base) {
     <div class="filtros">${sel}</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <div class="pestanas"><button class="${tipo === 'F' ? 'activo' : ''}" onclick="S.filtros.cro.tipo='F';mostrar()">Físico</button><button class="${tipo === 'V' ? 'activo' : ''}" onclick="S.filtros.cro.tipo='V';mostrar()">Valorado</button></div>
+      <div class="pestanas" title="Orden de agrupación"><span class="pest-tit">Ordenar por:</span>${[['b', 'Bloque'], ['e', 'Especialidad'], ['c', 'Capítulo']].map(([k, t]) => `<button class="${(F.orden || 'b') === k ? 'activo' : ''}" onclick="S.filtros.cro.orden='${k}';mostrar()">${t}</button>`).join('')}</div>
       <div class="pestanas"><button class="${vista === 'project' ? 'activo' : ''}" onclick="S.filtros.cro.vista='project';mostrar()">Diagrama de Gantt (Project)</button><button class="${vista === 'curva' ? 'activo' : ''}" onclick="S.filtros.cro.vista='curva';mostrar()">Curva S</button><button class="${vista === 'tabla' ? 'activo' : ''}" onclick="S.filtros.cro.vista='tabla';mostrar()">Tabla</button></div>
       <button class="btn claro" style="margin-bottom:14px" onclick="compartirPdf('#cr','${vista === 'curva' ? 'Curva S' : vista === 'tabla' ? 'Cronograma' : 'Diagrama de Gantt'} ${tipo === 'V' ? 'valorado' : 'fisico'}')">${ic('compartir')} PDF / Compartir</button>
       <button class="btn claro" style="margin-bottom:14px" onclick="${act(() => { const F = S.filtros.cro || {}; S.rep = { tipo: F.b ? 'bloque' : F.e ? 'especialidad' : 'general', b: F.b || '', e: F.e || '', ym: '', fase: '' }; ir('reportes/avance'); })}">${ic('reporte')} Crear reporte</button>
@@ -1001,11 +1004,15 @@ function fechaMes(i, fin) {
   return f;
 }
 const fmtF = (d) => d ? d.toLocaleDateString('es-EC', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' }).replace('.', '') : '';
+/** Niveles de agrupación según el botón «Ordenar por» (bloque, especialidad o capítulo primero). */
+const ORDEN_CRONO = { b: ['b', 'e', 'c'], e: ['e', 'b', 'c'], c: ['c', 'b'] };
+const NIVEL_CRONO = { b: ['b', r => 'b' + r.b, r => BLOQUE[r.b].nombre], e: ['e', r => 'e' + r.e, r => r.e], c: ['c', r => 'c' + r.c, r => r.c] };
+function nivelesCrono(F, base) {
+  const fijo = { b: base.b !== undefined || F.b, e: F.e, c: F.c };
+  return ORDEN_CRONO[F.orden || 'b'].filter(k => !fijo[k]).map(k => NIVEL_CRONO[k]);
+}
 function arbolProyecto(lista, F, base) {
-  const niveles = [];
-  if (base.b === undefined && !F.b) niveles.push(['b', r => 'b' + r.b, r => BLOQUE[r.b].nombre]);
-  if (!F.e) niveles.push(['e', r => 'e' + r.e, r => r.e]);
-  if (!F.c) niveles.push(['c', r => 'c' + r.c, r => r.c]);
+  const niveles = nivelesCrono(F, base);
   const crear = (rubros, nivel, prefijo) => {
     if (nivel >= niveles.length) return rubros.slice().sort((a, b) => a.n - b.n).map(r => ({ clave: prefijo + '|r' + r.n, nombre: 'N° ' + r.n + ' · ' + r.d, rubros: [r], hoja: true, r: r }));
     const [, k, n] = niveles[nivel];
@@ -1019,7 +1026,7 @@ function proyecto(lista, F, base, tipo) {
   const nM = S.datos.meses;
   const raices = arbolProyecto(lista, F, base);
   // Por defecto: primer nivel abierto
-  const clave = JSON.stringify([base.b, F.b, F.e, F.c, F.r]);
+  const clave = JSON.stringify([base.b, F.b, F.e, F.c, F.r, F.orden]);
   if (S.expClave !== clave) { S.expClave = clave; S.exp = new Set(raices.length === 1 ? [raices[0].clave] : []); }
   const filas = [];
   const recorrer = (nodos, nivel) => nodos.forEach(n => {
@@ -1079,10 +1086,9 @@ function valoresMes(n, tipo, anchoMes) {
 function gruposCrono(lista, F, base) {
   // Agrupa por el siguiente nivel: bloque → especialidad → capítulo → rubro
   let clave, nombre;
-  if (F.c) { clave = r => 'r' + r.n; nombre = r => 'N° ' + r.n + ' · ' + r.d; }
-  else if (F.e) { clave = r => r.c; nombre = r => r.c; }
-  else if (base.b !== undefined || F.b) { clave = r => r.e; nombre = r => r.e; }
-  else { clave = r => r.b; nombre = r => BLOQUE[r.b].nombre; }
+  const niv = nivelesCrono(F, base)[0];
+  if (niv) { clave = niv[1]; nombre = niv[2]; }
+  else { clave = r => 'r' + r.n; nombre = r => 'N° ' + r.n + ' · ' + r.d; }
   const g = new Map();
   lista.forEach(r => { const k = clave(r); if (!g.has(k)) g.set(k, { nombre: nombre(r), rubros: [] }); g.get(k).rubros.push(r); });
   return [...g.values()].map(x => Object.assign(x, { ag: agregar(x.rubros) })).sort((a, b) => b.ag.monto - a.ag.monto);
@@ -1543,7 +1549,8 @@ function vGaleria(c, base) {
   const F = S.filtros.fotos = S.filtros.fotos || {};
   const enBloque = base.bid !== undefined;
   const bid = enBloque ? base.bid : (F.b ? +F.b : null);
-  let L = S.fotos.filter(f => (bid === null || f.bid === bid) && (!F.fase || String(f.fase) === F.fase) && (!F.e || f.especialidad === F.e) && (!F.ym || ymDe(f.fecha) === F.ym));
+  let L = S.fotos.filter(f => (bid === null || f.bid === bid) && (!F.fase || String(f.fase) === F.fase) && (!F.e || f.especialidad === F.e) && (!F.ym || ymDe(f.fecha) === F.ym) && (!F.usr || norm(f.usuario || '') === norm(F.usr)));
+  const autores = [...new Set(S.fotos.map(f => norm(f.usuario || '')).filter(Boolean))].sort((a, b) => nombreUsr(a).localeCompare(nombreUsr(b)));
   if (F.q) { const q = norm(F.q); L = L.filter(f => norm([f.nombre, f.descripcion, f.observacion, f.actividad, f.capitulo, f.rubro, f.responsable].join(' ')).includes(q)); }
   const meses = [...new Set(S.fotos.filter(f => bid === null || f.bid === bid).map(f => ymDe(f.fecha)))].sort().reverse();
   const esps = [...new Set(S.fotos.map(f => f.especialidad).filter(Boolean))].sort();
@@ -1571,19 +1578,47 @@ function vGaleria(c, base) {
     ${enBloque ? '' : `<select onchange="S.filtros.fotos.b=this.value;mostrar()"><option value="">Todos los bloques</option>${BLOQUES.map(b => `<option value="${b.id}" ${F.b === String(b.id) ? 'selected' : ''}>${b.fuera ? 'EX' : b.id} · ${esc(b.nombre)}</option>`).join('')}<option value="0" ${F.b === '0' ? 'selected' : ''}>General (toda la obra)</option></select>`}
     <select onchange="S.filtros.fotos.fase=this.value;mostrar()"><option value="">Todas las fases</option>${FASES.map((t, i) => `<option value="${i + 1}" ${F.fase === String(i + 1) ? 'selected' : ''}>${t}</option>`).join('')}</select>
     <select onchange="S.filtros.fotos.ym=this.value;mostrar()"><option value="">Todos los meses</option>${meses.map(m => `<option value="${m}" ${F.ym === m ? 'selected' : ''}>${etiquetaMes(m)}</option>`).join('')}</select>
-    <select onchange="S.filtros.fotos.e=this.value;mostrar()"><option value="">Todas las especialidades</option>${esps.map(e => `<option ${F.e === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>`;
+    <select onchange="S.filtros.fotos.e=this.value;mostrar()"><option value="">Todas las especialidades</option>${esps.map(e => `<option ${F.e === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select>
+    <select onchange="S.filtros.fotos.usr=this.value;mostrar()"><option value="">Fotos de todos los usuarios</option>${autores.map(e => `<option value="${esc(e)}" ${norm(F.usr || '') === e ? 'selected' : ''}>${esc(nombreUsr(e))} (${S.fotos.filter(f => norm(f.usuario || '') === e).length})</option>`).join('')}</select></div>`;
   const pend = S.fotos.filter(f => !f.archivo_id).length;
   c.innerHTML = (enBloque ? '' : migas([['Inicio', 'inicio'], ['Fotografías']])) + `<div class="tarjeta"><h2>Fotografías<span class="der">${L.length} de ${S.fotos.length}${pend ? ` · <b style="color:var(--rojo)">${pend} por subir</b>` : ''}</span></h2>
-    ${puede('fotos') ? `<div class="acciones-fotos"><button class="btn grande" onclick="${act(() => { S.capturaBloque = bid; ir('fotos/nueva'); })}">${ic('camara')} Tomar fotografía</button></div>` : ''}
+    ${S.selFotos ? `<div class="barra-sel"><b>${S.selFotos.size} seleccionada(s)</b>
+        <button class="btn mini gris" onclick="${act(() => { L.forEach(f => S.selFotos.add(f.id)); mostrar(); })}">Todas (${L.length})</button>
+        <button class="btn mini gris" onclick="${act(() => { S.selFotos.clear(); mostrar(); })}">Ninguna</button>
+        <button class="btn mini rojo-btn" onclick="${act(() => eliminarFotos(S.fotos.filter(f => S.selFotos.has(f.id))))}">${ic('borrar')} Eliminar</button>
+        <button class="btn mini claro" onclick="${act(() => { S.selFotos = null; mostrar(); })}">Cancelar</button></div>`
+      : `<div class="acciones-fotos">${puede('fotos') ? `<button class="btn grande" onclick="${act(() => { S.capturaBloque = bid; ir('fotos/nueva'); })}">${ic('camara')} Tomar fotografía</button>` : ''}
+        ${esAdmin() && L.length ? `<button class="btn claro" onclick="${act(() => { S.selFotos = new Set(); mostrar(); })}">${ic('borrar')} Eliminar fotos…</button>` : ''}</div>`}
     ${filtros}${h || `<div class="vacio">${ic('camara')}<div>No hay fotografías con estos filtros.</div></div>`}</div>`;
   const inp = $('#q-fotos');
   inp.addEventListener('input', debounce(() => { F.q = inp.value; const pos = inp.selectionStart; mostrar(); const n = $('#q-fotos'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 350));
 }
+function marcarFoto(id, el) {
+  if (S.selFotos.has(id)) S.selFotos.delete(id); else S.selFotos.add(id);
+  el.classList.toggle('marcada', S.selFotos.has(id));
+  const b = $('.barra-sel b'); if (b) b.textContent = S.selFotos.size + ' seleccionada(s)';
+}
+/** Solo el administrador: quita las fotos de la app y envía sus archivos a la papelera de Drive (recuperables 30 días). */
+async function eliminarFotos(lista) {
+  if (!esAdmin()) return aviso('Solo el administrador puede eliminar fotografías');
+  if (!lista.length) return aviso('No hay fotos seleccionadas');
+  if (!confirm(`¿Eliminar ${lista.length === 1 ? 'esta fotografía' : lista.length + ' fotografías'}?\n\nSe quitarán de la app en todos los equipos y los archivos irán a la papelera de Drive (se pueden recuperar durante 30 días).`)) return;
+  for (const f of lista) {
+    await eliminarReg('Fotografias', f.id);
+    await BD.del('fotos', f.id); await BD.del('archivos', 'foto:' + f.id);
+  }
+  S.selFotos = null; cerrarModal(); prepararFotos(); mostrar();
+  aviso(lista.length === 1 ? 'Fotografía eliminada' : lista.length + ' fotografías eliminadas', 2500);
+  programarSync();
+}
 const ymDe = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 function etiquetaMes(ym) { const [y, m] = ym.split('-'); return MESES_ES[+m - 1] + ' ' + y; }
+const esAdmin = () => !!(S.yo && S.yo.rol === 'Administrador');
 function miniFoto(f, i) {
-  return `<div class="foto" onclick="verFoto(${i})"><img loading="lazy" src="${urlFoto(f, 360)}" alt="">${f.archivo_id ? '' : `<span class="pend" title="Pendiente de subir">${ic('nube')}</span>`}
+  if (S.selFotos) return `<div class="foto ${S.selFotos.has(f.id) ? 'marcada' : ''}" onclick="marcarFoto('${f.id}', this)"><img loading="lazy" src="${urlFoto(f, 360)}" alt=""><span class="marca">${ic('ok')}</span>
     <div class="pie"><b>${f.fecha.toLocaleDateString('es-EC')} ${f.fecha.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}</b>${f.fase == 2 && f.rubro ? `Rubro N° ${esc(f.rubro)} · ` : ''}<span>${esc(f.especialidad || '')}</span></div></div>`;
+  return `<div class="foto" onclick="verFoto(${i})"><img loading="lazy" src="${urlFoto(f, 360)}" alt="">${f.archivo_id ? '' : `<span class="pend" title="Pendiente de subir">${ic('nube')}</span>`}
+    <div class="pie"><b>${f.fecha.toLocaleDateString('es-EC')} ${f.fecha.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}</b>${f.fase == 2 && f.rubro ? `Rubro N° ${esc(f.rubro)} · ` : ''}<span>${esc(f.especialidad || '')}</span>${f.usuario ? `<span class="autor">${ic('usuario')} ${esc(nombreUsr(f.usuario))}</span>` : ''}</div></div>`;
 }
 
 // ---------------------------------------------------------------- Visor de foto con datos y notas
@@ -1600,12 +1635,13 @@ function verFoto(i) {
       ${dato('Fecha', f.fecha.toLocaleString('es-EC'))}${dato('Bloque', esc(f.bloque))}${dato('Especialidad', esc(f.especialidad))}
       ${dato('Rubro', f.rubro ? 'N° ' + esc(f.rubro) + (f.rub ? ' · ' + esc(f.rub.d) : '') : '')}${dato('Capítulo', esc(f.capitulo))}
       ${dato('Actividad', esc(f.actividad))}${dato('Descripción', esc(f.descripcion))}${dato('Observación', esc(f.observacion))}
-      ${dato('Avance', f.avance !== null && f.avance !== '' && f.avance !== undefined ? esc(f.avance) + '%' : '')}${dato('Responsable', esc(f.responsable))}
+      ${dato('Avance', f.avance !== null && f.avance !== '' && f.avance !== undefined ? esc(f.avance) + '%' : '')}${dato('Responsable', esc(f.responsable))}${dato('Tomada por', f.usuario ? esc(nombreUsr(f.usuario)) + ' <span class="nota">' + esc(f.usuario) + '</span>' : '')}
       <div>Ubicación</div><div>${ub}</div><div>Carpeta</div><div class="nota">${esc(f.carpeta || '(pendiente de subir)')}</div>
     </div>
     <div class="fila-botones">
       ${puede('fotos') ? `<button class="btn gris" onclick="${act(() => editarDatosFoto(f))}">${ic('lapiz')} Editar datos</button>` : ''}
       <button class="btn gris" onclick="${act(() => bajarFoto(f))}">${ic('bajar')} Descargar</button>
+      ${esAdmin() ? `<button class="btn claro" onclick="${act(() => eliminarFotos([f]))}">${ic('borrar')} Eliminar</button>` : ''}
       ${f.archivo_id ? `<button class="btn wa" onclick="${act(() => compartirWhatsApp(textoFoto(f) + '\n' + urlVer(f.archivo_id)))}">${ic('whatsapp')} WhatsApp</button><button class="btn claro" onclick="abrirUrl('${urlVer(f.archivo_id)}')">${ic('abrir')} Drive</button>` : ''}
     </div>
     <div class="tit-sec">Notas sobre la fotografía (${notas.length})</div>
@@ -3455,12 +3491,13 @@ const CAMPOS_PROYECTO = [['nombre', 'Nombre corto del proyecto'], ['obra', 'Obje
 
 function vConfig(c, p) {
   const sub = p[0] || 'cuenta';
-  const tabs = [['cuenta', 'Mi cuenta'], ['proyecto', 'Proyecto'], ['usuarios', 'Usuarios y roles'], ['sync', 'Sincronización y almacenamiento']];
+  const tabs = [['cuenta', 'Mi cuenta'], ['proyecto', 'Proyecto'], ['usuarios', 'Usuarios y roles']].concat(esAdmin() ? [['actividad', 'Uso de la app']] : []).concat([['sync', 'Sincronización y almacenamiento']]);
   c.innerHTML = migas([['Inicio', 'inicio'], ['Configuración']]) + `<div class="pestanas">${tabs.map(t => `<button class="${t[0] === sub ? 'activo' : ''}" onclick="ir('config/${t[0]}')">${t[1]}</button>`).join('')}</div><div id="cfg"></div>`;
   const s = $('#cfg');
   if (sub === 'proyecto') return cfgProyecto(s);
   if (sub === 'usuarios') return cfgUsuarios(s);
   if (sub === 'sync') return cfgSync(s);
+  if (sub === 'actividad' && esAdmin()) return cfgActividad(s);
   const y = S.yo;
   s.innerHTML = `<div class="rejilla g-2"><div class="tarjeta"><h2>Mi cuenta</h2><div class="datos-bloque"><div>Nombre</div><div>${esc(y.nombre)}</div><div>Correo</div><div>${esc(y.email)}</div><div>Cargo</div><div>${esc(y.cargo || y.rol)}</div><div>Tipo de usuario</div><div>${esc(y.rol)}</div></div>
       <div class="tit-sec">Permisos de su rol</div><div class="chips">${S.permisos.map(x => `<span class="chip">${esc(NOMBRE_PERMISO[x] || x)}</span>`).join('')}</div>
@@ -3552,6 +3589,59 @@ function formCargo(c) {
     if (!confirm('¿Eliminar el cargo «' + c.nombre + '»?')) return;
     await eliminarReg('Cargos', c.id); cerrarModal(); sincronizar(false); mostrar();
   });
+}
+
+// ---------------------------------------------------------------- Uso de la app (solo administrador)
+const COLORES_USR = ['#1F4E79', '#E30613', '#1E9E4A', '#F2A900', '#7B3FA0', '#00A3B4', '#E87722', '#5A6B7B', '#C2185B', '#6D8B00'];
+const nombreUsr = (e) => { const u = registros('Usuarios').find(x => norm(x.email || '') === norm(e || '')); return u ? u.nombre || u.email : (e || 'Sin usuario'); };
+const ymTexto = (ym) => { const [y, m] = ym.split('-'); return MESES_ES[+m - 1].slice(0, 3) + ' ' + y.slice(2); };
+async function cfgActividad(s) {
+  s.innerHTML = '<div class="tarjeta"><div class="vacio">Cargando el uso de la app…</div></div>';
+  try { const r = await api('uso'); S.uso = r.uso; LS.set('usoCache', JSON.stringify(r.uso)); }
+  catch (e) { S.uso = S.uso || JSON.parse(LS.get('usoCache') || '[]'); if (!S.uso.length) { s.innerHTML = `<div class="tarjeta"><div class="vacio">${esc(e.message)}</div></div>`; return; } aviso('Sin conexión: se muestran los últimos datos descargados', 3000); }
+  pintarActividad(s);
+}
+function pintarActividad(s) {
+  const U = S.uso || [], hoyYm = new Date().toISOString().slice(0, 7);
+  const meses = []; { const d = new Date(); d.setDate(1); for (let i = 11; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); meses.push(x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0')); } }
+  const mes = S.usoMes || hoyYm;
+  const fotosDe = (e, ym) => S.fotos.filter(f => norm(f.usuario || '') === norm(e) && ymDe(f.fecha) === ym).length;
+  const notasDe = (e, ym) => (S.notas || []).filter(n => norm(n.creado_por || '') === norm(e) && n.creado && ymDe(new Date(+n.creado)) === ym).length;
+  const usuarios = [...new Set(U.map(r => norm(r.e)).concat(registros('Usuarios').filter(u => u.activo !== 'NO').map(u => norm(u.email || ''))).filter(Boolean))];
+  const color = {}; usuarios.forEach((e, i) => { color[e] = COLORES_USR[i % COLORES_USR.length]; });
+  // Gráfica mensual: accesos apilados por usuario
+  const porMes = meses.map(ym => { const o = {}; U.filter(r => r.f.startsWith(ym)).forEach(r => { o[norm(r.e)] = (o[norm(r.e)] || 0) + r.a; }); return o; });
+  const tot = porMes.map(o => Object.values(o).reduce((a, b) => a + b, 0)), max = Math.max(4, ...tot);
+  const W = 760, H = 250, x0 = 40, y0 = 20, ch = H - 50, bw = (W - x0 - 10) / meses.length;
+  let svg = '';
+  for (let k = 0; k <= 4; k++) { const v = Math.round(max * k / 4), y = y0 + ch - ch * k / 4; svg += `<line x1="${x0}" x2="${W - 5}" y1="${y}" y2="${y}" stroke="#e6e9ee"/><text x="${x0 - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#7a8794">${v}</text>`; }
+  meses.forEach((ym, i) => {
+    let y = y0 + ch; const x = x0 + i * bw + bw * 0.18, w = bw * 0.64;
+    usuarios.forEach(e => { const v = porMes[i][e] || 0; if (!v) return; const h = ch * v / max; y -= h; svg += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color[e]}"><title>${esc(nombreUsr(e))}: ${v} accesos</title></rect>`; });
+    if (tot[i]) svg += `<text x="${x + w / 2}" y="${y - 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#2b3440">${tot[i]}</text>`;
+    svg += `<text x="${x + w / 2}" y="${H - 12}" text-anchor="middle" font-size="10.5" fill="${ym === mes ? '#E30613' : '#5a6b7b'}" font-weight="${ym === mes ? 800 : 500}" style="cursor:pointer" onclick="S.usoMes='${ym}';pintarActividad($('#cfg'))">${ymTexto(ym)}</text>`;
+    svg += `<rect x="${x0 + i * bw}" y="${y0}" width="${bw}" height="${ch}" fill="transparent" style="cursor:pointer" onclick="S.usoMes='${ym}';pintarActividad($('#cfg'))"/>`;
+  });
+  // Detalle del mes elegido
+  const filas = usuarios.map(e => {
+    const rs = U.filter(r => norm(r.e) === e && r.f.startsWith(mes));
+    const ult = U.filter(r => norm(r.e) === e).sort((a, b) => (b.f + b.u).localeCompare(a.f + a.u))[0];
+    return { e, dias: rs.length, acc: rs.reduce((a, r) => a + r.a, 0), fotos: fotosDe(e, mes), notas: notasDe(e, mes), ult, disp: [...new Set(rs.map(r => r.d).filter(Boolean))].join(', ') };
+  }).sort((a, b) => b.acc - a.acc || b.fotos - a.fotos);
+  const maxD = Math.max(1, ...filas.map(f => f.dias));
+  s.innerHTML = `<div class="tarjeta"><h2>Uso mensual de la app<span class="der">accesos por usuario · últimos 12 meses</span></h2>
+    <div class="graf-uso"><svg viewBox="0 0 ${W} ${H}" width="100%">${svg}</svg></div>
+    <div class="leyenda">${usuarios.filter(e => porMes.some(o => o[e])).map(e => `<span><i style="background:${color[e]}"></i>${esc(nombreUsr(e))}</span>`).join('') || '<span class="nota">Aún no hay uso registrado.</span>'}</div>
+    <div class="nota">Un acceso = un bloque de 15 minutos con la app abierta y conectada. Toque un mes para ver su detalle.</div></div>
+    <div class="tarjeta" style="margin-top:16px"><h2>Detalle de ${esc(MESES_ES[+mes.slice(5) - 1])} ${mes.slice(0, 4)}
+      <span class="der"><select onchange="S.usoMes=this.value;pintarActividad($('#cfg'))">${meses.slice().reverse().map(ym => `<option value="${ym}" ${ym === mes ? 'selected' : ''}>${esc(MESES_ES[+ym.slice(5) - 1])} ${ym.slice(0, 4)}</option>`).join('')}</select></span></h2>
+    <div class="tabla-cont"><table class="tabla"><thead><tr><th>Usuario</th><th>Días que usó la app</th><th class="n">Accesos</th><th class="n">Fotos</th><th class="n">Notas</th><th class="solo-escritorio">Último uso</th><th></th></tr></thead><tbody>
+    ${filas.map(f => `<tr><td><i class="punto-usr" style="background:${color[f.e]}"></i><b>${esc(nombreUsr(f.e))}</b><div class="nota">${esc(f.e)}${f.disp ? ' · ' + esc(f.disp) : ''}</div></td>
+      <td style="white-space:nowrap"><div class="barra-dias"><span style="width:${(f.dias / maxD * 100).toFixed(0)}%;background:${color[f.e]}"></span></div><b>${f.dias}</b> día(s)</td>
+      <td class="n">${f.acc}</td><td class="n">${f.fotos}</td><td class="n">${f.notas}</td>
+      <td class="solo-escritorio nota">${f.ult ? esc(f.ult.f.split('-').reverse().join('/')) + ' ' + esc(f.ult.u) : 'Nunca'}</td>
+      <td>${S.fotos.some(x => norm(x.usuario || '') === f.e) ? `<button class="btn mini gris" onclick="S.filtros.fotos={usr:'${esc(f.e)}'};ir('fotos')">${ic('camara')} Ver fotos</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <div class="fila-botones"><button class="btn claro" onclick="cfgActividad($('#cfg'))">${ic('sync')} Actualizar</button></div></div>`;
 }
 
 function claveAleatoria() {
@@ -3657,6 +3747,7 @@ async function descargaAutomatica() {
       } catch (e) { break; }
     }
     LS.set('minisGuardadas', JSON.stringify([...hechas]));
+    try { await indexarEspecificaciones(); } catch (e) { }
     if (n) { pintarEstadoSync && pintarEstadoSync(); if (/^(planos|documentos|config)/.test(rutaActual()) && puedeRedibujar()) mostrar(); }
   } finally { descargando = false; }
 }
@@ -3786,4 +3877,133 @@ function csvPresupuesto(L) {
   L.slice().sort((a, b) => a.b - b.b || a.n - b.n).forEach(r => { const e = Math.min(r.ea, r.q); f.push([BLOQUE[r.b] ? BLOQUE[r.b].nombre : r.bx, r.e, r.c, r.n, r.cod, r.d, r.u, num(r.q), num(r.pu), num(r.monto), num(e), num(e * r.pu), num(r.monto - e * r.pu)]); });
   const txt = '﻿' + f.map(x => x.map(v => /[;"\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(';')).join('\n');
   bajarBlob(new Blob([txt], { type: 'text/csv;charset=utf-8' }), 'Presupuesto_' + hoyISO() + '.csv');
+}
+
+/* ===== especificaciones.js ===== */
+// =====================================================================  ESPECIFICACIONES TÉCNICAS POR RUBRO
+// Lee los PDF / Word de 04 DOCUMENTOS/Especificaciones Técnicas (ya guardados en el equipo), ubica dentro de ellos
+// cada rubro por su código o por su descripción y guarda el texto de cada sección en el equipo, para verlo sin internet.
+
+const normEsp = (s) => norm(s).replace(/[^a-z0-9ñ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const ES_DOC_ESP = (d) => /especificaci/.test(norm((d.c || '') + ' ' + (d.s || '') + ' ' + (d.n || ''))) && /pdf|word|document/.test(d.m || '');
+let ESP = null, indexando = null;     // ESP = { porCod: {}, porDesc: {}, docs: n }
+
+function docsEspecificacion() { return (S.docs || []).filter(ES_DOC_ESP); }
+
+/** Texto línea por línea de un PDF (capa de texto) o de un Word. */
+async function lineasDeArchivo(blob, d) {
+  if (/word|officedocument/.test(d.m || '') || /\.docx$/i.test(d.n)) {
+    if (!window.PizZip) await librerias();
+    const xml = new PizZip(await blob.arrayBuffer()).file('word/document.xml').asText();
+    return xml.split(/<\/w:p>/).map(p => p.replace(/<w:tab\/>/g, ' ').replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").trim()).filter(Boolean);
+  }
+  if (!window.pdfjsLib) throw new Error('Visor de PDF no disponible');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise, out = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const tc = await (await pdf.getPage(i)).getTextContent();
+    let linea = '', y = null;
+    for (const it of tc.items) {
+      const yy = it.transform ? Math.round(it.transform[5]) : y;
+      if (y !== null && Math.abs(yy - y) > 2 && linea.trim()) { out.push(linea.trim()); linea = ''; }
+      linea += (linea && !/\s$/.test(linea) && !/^\s/.test(it.str) ? ' ' : '') + it.str; y = yy;
+      if (it.hasEOL && linea.trim()) { out.push(linea.trim()); linea = ''; y = null; }
+    }
+    if (linea.trim()) out.push(linea.trim());
+  }
+  return out.map(l => l.replace(/\s+/g, ' '));
+}
+
+/** Divide el documento en secciones de rubro: cada sección empieza en la línea que nombra un rubro (código o descripción). */
+function seccionesDe(lineas, d) {
+  const cods = new Map(), descs = new Map(), porInicio = new Map();
+  for (const r of S.R || []) {
+    const c = String(r.cod || '').trim();
+    if (c.length >= 4) cods.set(c.toLowerCase(), c);
+    const k = normEsp(r.d);
+    if (k.length >= 8) { descs.set(k, k); const p = k.split(' ').slice(0, 3).join(' '); if (!porInicio.has(p)) porInicio.set(p, []); porInicio.get(p).push(k); }
+  }
+  const anclas = [];
+  lineas.forEach((l, i) => {
+    if (l.length > 260) return;
+    const ks = new Set();
+    (l.toLowerCase().match(/[a-z0-9][a-z0-9.\-]{3,}/g) || []).forEach(t => { t = t.replace(/[.\-]+$/, ''); if (cods.has(t)) ks.add('c:' + cods.get(t)); });
+    const ln = normEsp(l.replace(/^\s*((rubro|item|ítem|codigo|código|cod|n[°º.o]*)\s*[:.\-]?\s*)*[\d.]*\s*[:.\-)]?\s*/i, '').replace(/\b\d{4,}\b/g, ''));
+    if (ln.length >= 8) {
+      if (descs.has(ln)) ks.add('d:' + ln);
+      else (porInicio.get(ln.split(' ').slice(0, 3).join(' ')) || []).forEach(k => {
+        if ((ln.startsWith(k) && ln.length - k.length < 40) || (k.startsWith(ln) && ln.length >= 20)) ks.add('d:' + k);
+      });
+    }
+    if (ks.size) anclas.push({ i, ks });
+  });
+  const out = [];
+  let ultima = -99;
+  anclas.forEach((a, j) => {
+    // código y descripción en líneas seguidas (≤ 3) = misma sección
+    if (out.length && a.i - ultima <= 3) { const sc = out[out.length - 1]; a.ks.forEach(k => { if (!sc.k.includes(k)) sc.k.push(k); }); ultima = a.i; return; }
+    let fin = lineas.length, u = a.i;
+    for (let m = j + 1; m < anclas.length; m++) { if (anclas[m].i - u > 3) { fin = anclas[m].i; break; } u = anclas[m].i; }
+    const texto = lineas.slice(a.i, fin).join('\n');
+    out.push({ k: [...a.ks], t: lineas[a.i], x: texto.length > 15000 ? texto.slice(0, 15000) + '\n…' : texto, doc: d.id, dn: d.n });
+    ultima = a.i;
+  });
+  return out;
+}
+
+/** Lee (una vez por versión de cada archivo) las especificaciones y arma el índice por rubro. */
+function indexarEspecificaciones() {
+  if (indexando) return indexando;
+  indexando = (async () => {
+    const docs = docsEspecificacion(), idx = { porCod: {}, porDesc: {}, docs: docs.length, faltan: 0, sinTexto: [] };
+    const firma = String((S.R || []).length);
+    for (const d of docs) {
+      let g = await BD.get('kv', 'esp:' + d.id);
+      if (!g || g.a < (d.a || 0) || g.f !== firma) {
+        try {
+          if (!S.cacheados.has(d.id) && !navigator.onLine) { idx.faltan++; continue; }
+          const blob = await obtenerArchivo(d.id, d.a);
+          const lineas = await lineasDeArchivo(blob, d);
+          g = { a: d.a || Date.now(), f: firma, sec: seccionesDe(lineas, d), lineas: lineas.length };
+          await BD.put('kv', g, 'esp:' + d.id);
+        } catch (e) { idx.faltan++; continue; }
+      }
+      if (!g.lineas) idx.sinTexto.push(d.n);
+      for (const s of g.sec) for (const k of s.k) {
+        const dest = k.startsWith('c:') ? idx.porCod : idx.porDesc, kk = k.slice(2);
+        if (!dest[kk] || s.x.length > dest[kk].x.length) dest[kk] = s;
+      }
+    }
+    ESP = idx; return idx;
+  })().finally(() => { indexando = null; });
+  return indexando;
+}
+
+function especificacionDe(r) {
+  if (!ESP) return null;
+  return ESP.porCod[String(r.cod || '').trim()] || ESP.porDesc[normEsp(r.d)] || null;
+}
+
+/** Bloque HTML de la ventana del rubro; se completa solo cuando termina de leer los documentos. */
+function seccionEspecificacion(r) {
+  const id = 'esp-' + r.n;
+  setTimeout(async () => {
+    const caja = document.getElementById(id); if (!caja) return;
+    if (!docsEspecificacion().length) { caja.innerHTML = '<div class="nota">No hay especificaciones técnicas cargadas. Súbalas a <b>04 DOCUMENTOS / Especificaciones técnicas</b> (PDF o Word).</div>'; return; }
+    if (!ESP) { caja.innerHTML = '<div class="nota">Buscando la especificación del rubro en los documentos…</div>'; try { await indexarEspecificaciones(); } catch (e) { } }
+    const c2 = document.getElementById(id); if (!c2) return;
+    const s = especificacionDe(r);
+    if (!s) {
+      c2.innerHTML = `<div class="nota">No se encontró este rubro (${esc(r.cod || '')} · ${esc(r.d)}) en ${ESP ? ESP.docs : 0} documento(s) de especificaciones.${ESP && ESP.faltan ? ` ${ESP.faltan} documento(s) aún no se han descargado en este equipo.` : ''}${ESP && ESP.sinTexto.length ? ` Sin texto legible (escaneados): ${esc(ESP.sinTexto.join(', '))}.` : ''}</div>
+        <div class="fila-botones"><button class="btn mini gris" onclick="cerrarModal(); ir('documentos')">${ic('archivo')} Ver especificaciones</button></div>`;
+      return;
+    }
+    const largo = s.x.length > 1800;
+    c2.innerHTML = `<div class="esp-texto ${largo ? 'corto' : ''}">${esc(s.x)}</div>
+      <div class="fila-botones" style="margin-top:6px">${largo ? `<button class="btn mini gris" onclick="this.closest('.esp-caja').querySelector('.esp-texto').classList.remove('corto'); this.remove()">Ver completa</button>` : ''}
+      <button class="btn mini claro" onclick="verDoc('${esc(s.doc)}')">${ic('archivo')} Abrir documento</button></div>
+      <div class="nota">Fuente: ${esc(s.dn)}</div>`;
+  }, 0);
+  return `<div class="esp-caja" id="${id}"><div class="nota">Buscando…</div></div>`;
 }
