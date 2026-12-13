@@ -3,6 +3,7 @@
 'use strict';
 // =====================================================================  ÍCONOS
 const IC = {
+  calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   usuario: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
   copiar: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/>',
   inicio:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
@@ -239,7 +240,7 @@ async function api(accion, datos) {
   let r;
   try {
     r = await fetch(S.api, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ accion: accion, token: S.token, disp: DISPOSITIVO }, datos || {})) });
+      body: JSON.stringify(Object.assign({ accion: accion, token: S.token, disp: DISPOSITIVO, pend: S.fotosPend || 0, perr: (S.errFotos || '').slice(0, 150) }, datos || {})) });
   } catch (e) { throw new Error('No hay conexión con el servidor'); }
   let j;
   try { j = await r.json(); } catch (e) { throw new Error('Respuesta inesperada del servidor (' + r.status + ')'); }
@@ -281,7 +282,8 @@ async function cargarRegistrosLocales() {
   await cargarFotosLocales(); await cargarCacheados();
 }
 async function contarPendientes() {
-  const n = (await BD.claves('cola')).length + (await BD.claves('fotos')).length + (await BD.claves('adjuntos')).length;
+  S.fotosPend = (await BD.claves('fotos')).length;
+  const n = (await BD.claves('cola')).length + S.fotosPend + (await BD.claves('adjuntos')).length;
   S.pendientes = n; pintarEstadoSync();
   return n;
 }
@@ -424,7 +426,7 @@ function prepararFotos() {
     return Object.assign(f, { fecha: new Date(Number(f.fecha) || f.actualizado), bid: Number(f.bloque_id) || 0, rub: r, esp: f.especialidad || '', desc: f.descripcion || (r ? r.d : f.capitulo || '') });
   }).sort((a, b) => b.fecha - a.fecha);
 }
-const ES_MEDIDA = (n) => n.herramienta === 'cota' || n.herramienta === 'escala';
+const ES_MEDIDA = (n) => n.herramienta === 'cota' || n.herramienta === 'escala' || n.herramienta === 'enlace';
 function prepararNotas() {
   const todas = registros('Observaciones');
   S.notas = todas.filter(n => !ES_MEDIDA(n)).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
@@ -1604,7 +1606,10 @@ function vGaleria(c, base) {
   const F = S.filtros.fotos = S.filtros.fotos || {};
   const enBloque = base.bid !== undefined;
   const bid = enBloque ? base.bid : (F.b ? +F.b : null);
-  let L = S.fotos.filter(f => (bid === null || f.bid === bid) && (!F.fase || String(f.fase) === F.fase) && (!F.e || f.especialidad === F.e) && (!F.ym || ymDe(f.fecha) === F.ym) && (!F.usr || norm(f.usuario || '') === norm(F.usr)));
+  const diaDe = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const hoy = diaDe(new Date());
+  if (F.dia === undefined) F.dia = hoy;                      // por defecto: fotos del día
+  let L = S.fotos.filter(f => (bid === null || f.bid === bid) && (!F.dia || diaDe(f.fecha) === F.dia) && (!F.fase || String(f.fase) === F.fase) && (!F.e || f.especialidad === F.e) && (!F.ym || ymDe(f.fecha) === F.ym) && (!F.usr || norm(f.usuario || '') === norm(F.usr)));
   const autores = [...new Set(S.fotos.map(f => norm(f.usuario || '')).filter(Boolean))].sort((a, b) => nombreUsr(a).localeCompare(nombreUsr(b)));
   if (F.q) { const q = norm(F.q); L = L.filter(f => norm([f.nombre, f.descripcion, f.observacion, f.actividad, f.capitulo, f.rubro, f.responsable].join(' ')).includes(q)); }
   const meses = [...new Set(S.fotos.filter(f => bid === null || f.bid === bid).map(f => ymDe(f.fecha)))].sort().reverse();
@@ -1628,7 +1633,16 @@ function vGaleria(c, base) {
     });
     h += '</div>';
   });
-  const filtros = `<div class="filtros">
+  const nDia = (d) => S.fotos.filter(f => (bid === null || f.bid === bid) && diaDe(f.fecha) === d).length;
+  const ayer = diaDe(new Date(Date.now() - 864e5));
+  const selDia = `<div class="sel-dia">
+      <button class="${F.dia === hoy ? 'activo' : ''}" onclick="S.filtros.fotos.dia='${hoy}';mostrar()">Fotos de hoy <i>${nDia(hoy)}</i></button>
+      <button class="${F.dia === ayer ? 'activo' : ''}" onclick="S.filtros.fotos.dia='${ayer}';mostrar()">Ayer <i>${nDia(ayer)}</i></button>
+      <label class="${F.dia && F.dia !== hoy && F.dia !== ayer ? 'activo' : ''}">${ic('calendario')}<input type="date" value="${F.dia && F.dia !== hoy && F.dia !== ayer ? F.dia : ''}" max="${hoy}" onchange="S.filtros.fotos.dia=this.value||'${hoy}';mostrar()"></label>
+      <button class="${!F.dia ? 'activo' : ''}" onclick="S.filtros.fotos.dia='';mostrar()">Todas las fechas <i>${S.fotos.filter(f => bid === null || f.bid === bid).length}</i></button></div>`;
+  if (!L.length && F.dia) h = `<div class="vacio">No hay fotos ${F.dia === hoy ? 'de hoy' : 'del ' + F.dia.split('-').reverse().join('/')}${F.usr || F.e || F.fase || F.b ? ' con estos filtros' : ''}.
+    <div class="fila-botones" style="justify-content:center"><button class="btn gris" onclick="S.filtros.fotos.dia='';mostrar()">Ver todas las fechas</button></div></div>`;
+  const filtros = selDia + `<div class="filtros">
     <div class="buscar">${ic('buscar')}<input id="q-fotos" placeholder="Buscar por rubro, actividad, observación…" value="${esc(F.q || '')}"></div>
     ${enBloque ? '' : `<select onchange="S.filtros.fotos.b=this.value;mostrar()"><option value="">Todos los bloques</option>${BLOQUES.map(b => `<option value="${b.id}" ${F.b === String(b.id) ? 'selected' : ''}>${b.fuera ? 'EX' : b.id} · ${esc(b.nombre)}</option>`).join('')}<option value="0" ${F.b === '0' ? 'selected' : ''}>General (toda la obra)</option></select>`}
     <select onchange="S.filtros.fotos.fase=this.value;mostrar()"><option value="">Todas las fases</option>${FASES.map((t, i) => `<option value="${i + 1}" ${F.fase === String(i + 1) ? 'selected' : ''}>${t}</option>`).join('')}</select>
@@ -1636,7 +1650,7 @@ function vGaleria(c, base) {
     <select onchange="S.filtros.fotos.e=this.value;mostrar()"><option value="">Todas las especialidades</option>${esps.map(e => `<option ${F.e === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select>
     <select onchange="S.filtros.fotos.usr=this.value;mostrar()"><option value="">Fotos de todos los usuarios</option>${autores.map(e => `<option value="${esc(e)}" ${norm(F.usr || '') === e ? 'selected' : ''}>${esc(nombreUsr(e))} (${S.fotos.filter(f => norm(f.usuario || '') === e).length})</option>`).join('')}</select></div>`;
   const pend = S.fotos.filter(f => !f.archivo_id).length;
-  c.innerHTML = (enBloque ? '' : migas([['Inicio', 'inicio'], ['Fotografías']])) + `<div class="tarjeta"><h2>Fotografías<span class="der">${L.length} de ${S.fotos.length}${pend ? ` · <b style="color:var(--rojo)">${pend} por subir</b>` : ''}</span></h2>
+  c.innerHTML = (enBloque ? '' : migas([['Inicio', 'inicio'], ['Fotografías']])) + `<div class="tarjeta"><h2>Fotografías<span class="der">${L.length} de ${S.fotos.length}${pend ? ` · <b style="color:var(--rojo)">${pend} por subir</b>` : ''}</span></h2><div id="fotos-pend"></div>
     ${S.selFotos ? `<div class="barra-sel"><b>${S.selFotos.size} seleccionada(s)</b>
         <button class="btn mini gris" onclick="${act(() => { L.forEach(f => S.selFotos.add(f.id)); mostrar(); })}">Todas (${L.length})</button>
         <button class="btn mini gris" onclick="${act(() => { S.selFotos.clear(); mostrar(); })}">Ninguna</button>
@@ -1645,6 +1659,7 @@ function vGaleria(c, base) {
       : `<div class="acciones-fotos">${puede('fotos') ? `<button class="btn grande" onclick="${act(() => { S.capturaBloque = bid; ir('fotos/nueva'); })}">${ic('camara')} Tomar fotografía</button>` : ''}
         ${esAdmin() && L.length ? `<button class="btn claro" onclick="${act(() => { S.selFotos = new Set(); mostrar(); })}">${ic('borrar')} Eliminar fotos…</button>` : ''}</div>`}
     ${filtros}${h || `<div class="vacio">${ic('camara')}<div>No hay fotografías con estos filtros.</div></div>`}</div>`;
+  avisoFotosPendientes();
   const inp = $('#q-fotos');
   inp.addEventListener('input', debounce(() => { F.q = inp.value; const pos = inp.selectionStart; mostrar(); const n = $('#q-fotos'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 350));
 }
@@ -2045,22 +2060,48 @@ async function guardarFoto(r, s, datos, fecha, pos) {
   };
   await BD.put('archivos', { blob, nombre, t: Date.now() }, 'foto:' + id);
   S.urlLocal[id] = URL.createObjectURL(blob); reg._local = S.urlLocal[id];
-  await BD.put('fotos', { id, nombre, carpetas }, id);
+  await BD.put('fotos', { id, nombre, carpetas, reg: Object.assign({}, reg, { _local: undefined }) }, id);
   await guardarReg('Fotografias', reg, true);
   contarPendientes(); programarSync(1500);
   aviso('Foto guardada: ' + nombre + (navigator.onLine ? '. Subiendo a Drive…' : '. Se subirá cuando haya internet.'), 3500);
 }
 
+/** Sube al Drive las fotos guardadas en el equipo. Si una falla, sigue con las demás y guarda el motivo. */
 async function subirFotosPendientes() {
-  const ids = await BD.claves('fotos');
+  const ids = await BD.claves('fotos'); let subidas = 0, fallas = 0, ultimoError = '';
   for (const id of ids) {
-    const p = await BD.get('fotos', id), arch = await BD.get('archivos', 'foto:' + id), reg = tabla('Fotografias').get(id);
-    if (!p || !arch || !reg) { await BD.del('fotos', id); continue; }
-    const res = await api('subirFoto', { nombre: p.nombre, carpetas: p.carpetas, datos: await aBase64(arch.blob), registro: limpiarReg(reg) });
-    const nuevo = Object.assign({}, reg, res.registro, { _local: reg._local });
-    tabla('Fotografias').set(id, nuevo); await BD.put('reg', nuevo, 'Fotografias|' + id);
-    await BD.del('fotos', id);
+    const p = await BD.get('fotos', id), arch = await BD.get('archivos', 'foto:' + id);
+    if (!p) continue;
+    if (!arch || !arch.blob) { await BD.del('fotos', id); continue; }              // sin imagen no hay nada que subir
+    let reg = tabla('Fotografias').get(id);
+    if (!reg && p.reg) { reg = p.reg; await guardarReg('Fotografias', reg, true); }  // se recupera el registro si se perdió
+    if (!reg) reg = { id, nombre: p.nombre, fecha: arch.t || Date.now(), usuario: S.yo.email };
+    if (reg.eliminado) { await BD.del('fotos', id); continue; }
+    if (!navigator.onLine) break;
+    try {
+      const res = await api('subirFoto', { nombre: p.nombre, carpetas: p.carpetas, datos: await aBase64(arch.blob), registro: limpiarReg(reg) });
+      const nuevo = Object.assign({}, reg, res.registro, { _local: reg._local });
+      tabla('Fotografias').set(id, nuevo); await BD.put('reg', nuevo, 'Fotografias|' + id);
+      await BD.del('fotos', id); subidas++;
+    } catch (e) {
+      fallas++; ultimoError = e.message || String(e);
+      await BD.put('fotos', Object.assign(p, { error: ultimoError, intentos: (p.intentos || 0) + 1, ultimo: Date.now() }), id);
+      if (/permiso|sesi[oó]n|token|vencid/i.test(ultimoError)) break;               // no tiene sentido seguir intentando
+    }
   }
+  S.fotosPend = (await BD.claves('fotos')).length; S.errFotos = S.fotosPend ? ultimoError : '';
+  if (fallas && subidas === 0) aviso('No se pudieron subir ' + S.fotosPend + ' foto(s) al Drive: ' + ultimoError, 7000);
+  if (subidas) prepararFotos();
+}
+/** Aviso en Fotografías cuando hay fotos de este equipo que aún no llegan al Drive. */
+async function avisoFotosPendientes() {
+  const ps = (await BD.todos('fotos')) || [];
+  const caja = $('#fotos-pend'); if (!caja) return;
+  if (!ps.length) { caja.innerHTML = ''; return; }
+  const err = ps.map(p => p.error).filter(Boolean).pop();
+  caja.innerHTML = `<div class="aviso-pend">${ic('nube')}<div><b>${ps.length} foto(s) de este equipo aún no se suben al Drive.</b>
+    <div class="nota">${err ? 'Motivo: ' + esc(err) + (/permiso/i.test(err) ? ' Pida al administrador que active «Fotos» en su cargo; las fotos se subirán solas.' : '') : navigator.onLine ? 'Se están subiendo…' : 'Se subirán cuando haya internet.'}</div></div>
+    <button class="btn mini" onclick="${act(async () => { aviso('Subiendo fotos…', 2000); await sincronizar(false); avisoFotosPendientes(); })}">${ic('sync')} Subir ahora</button></div>`;
 }
 
 /* ===== planos.js ===== */
@@ -2119,20 +2160,23 @@ function itemPlano(p) {
 const COLOR_ESTADO = { 'Abierta': '#E30613', 'En proceso': '#F28C28', 'Corregida': '#2F6FDE', 'Cerrada': '#1E9E4A' };
 const ESTADOS_NOTA = ['Abierta', 'En proceso', 'Corregida', 'Cerrada'];
 const HERRAMIENTAS = [['mover', 'Mover / seleccionar', 'mano'], ['punto', 'Punto', 'punto'], ['flecha', 'Flecha', 'flecha'], ['rect', 'Rectángulo', 'rect'], ['nube', 'Nube', 'nubeo'],
-  ['texto', 'Texto', 'texto'], ['foto', 'Foto', 'camara'], ['audio', 'Audio', 'audio'], ['firma', 'Firma', 'firma'], ['cota', 'Cota (medida)', 'regla'], ['escala', 'Escala', 'escala']];
+  ['texto', 'Texto', 'texto'], ['foto', 'Foto', 'camara'], ['audio', 'Audio', 'audio'], ['firma', 'Firma', 'firma'], ['cota', 'Cota (medida)', 'regla'], ['escala', 'Escala', 'escala'], ['enlace', 'Enlace a otro plano', 'enlace']];
+IC.enlace = '<path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/>';
 IC.regla = '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>';
 IC.escala = '<path d="M3 12h18M3 8v8M21 8v8M8 10v4M13 10v4M17 11v2"/>';
 IC.mano = '<path d="M8 13V5.5a1.5 1.5 0 013 0V12M11 11V4.5a1.5 1.5 0 013 0V12M14 11.5V6a1.5 1.5 0 013 0v8a7 7 0 01-7 7h-.5A6.5 6.5 0 015 17.6L3.4 14a1.5 1.5 0 012.6-1.4L8 15"/>';
-const V = { pdf: null, pag: 1, zoom: 1, occ: null, herr: 'mover', texto: null, coincidencias: [], filtroEstados: new Set(ESTADOS_NOTA), notasVisibles: LS.get('verNotas') !== '0', cotasVisibles: LS.get('verCotas') !== '0', render: null };
+const V = { pdf: null, pag: 1, zoom: 1, occ: null, herr: 'mover', texto: null, coincidencias: [], filtroEstados: new Set(ESTADOS_NOTA), notasVisibles: LS.get('verNotas') !== '0', cotasVisibles: LS.get('verCotas') !== '0', enlacesVisibles: LS.get('verEnlaces') !== '0', render: null };
 
 async function vVisorPlano(c, p) {
   const id = p[0], pl = S.planos.find(x => x.id === id);
   if (!pl) { c.innerHTML = '<div class="tarjeta"><div class="vacio">Plano no encontrado.</div></div>'; return; }
   V.plano = pl; V.pag = 1; V.zoom = 0; V.occ = null; V.texto = null; V.coincidencias = []; V.herr = 'mover';
-  const notaIr = new URLSearchParams(location.hash.split('?')[1] || '').get('nota');
+  const qs = new URLSearchParams(location.hash.split('?')[1] || ''), notaIr = qs.get('nota'), pagIr = +qs.get('pag') || 0, desde = qs.get('desde');
+  const origen = desde && S.planos.find(x => x.id === desde);
   c.innerHTML = `<div class="visor-pdf">
     <div class="vp-barra">
       <button class="vp-b" onclick="history.length>1?history.back():ir('planos/${pl.bid}')" title="Volver">${ic('izq')}</button>
+      ${origen ? `<button class="vp-b txt vp-volver" onclick="history.back()" title="Volver al plano anterior">${ic('izq')}<span>${esc(origen.titulo.slice(0, 28))}</span></button>` : ''}
       <div class="vp-tit"><b>${esc(pl.titulo)}</b><span>${esc(BLOQUE[pl.bid] ? BLOQUE[pl.bid].nombre : 'General')} · ${esc(pl.esp)}</span></div>
       <div class="vp-grupo"><button class="vp-b" data-a="pagAnt">${ic('izq')}</button><span id="vp-pag">–</span><button class="vp-b" data-a="pagSig">${ic('der')}</button></div>
       <div class="vp-grupo"><button class="vp-b" data-a="zMenos">${ic('zoomMenos')}</button><span id="vp-zoom">–</span><button class="vp-b" data-a="zMas">${ic('zoomMas')}</button><button class="vp-b txt" data-a="ajustar">Ajustar</button></div>
@@ -2154,6 +2198,7 @@ async function vVisorPlano(c, p) {
     $('#vp-estado').remove();
     activarGestos();
     if (notaIr) { const n = (S.notas || []).find(x => x.id === notaIr); if (n) V.pag = +n.pagina || 1; }
+    if (pagIr && pagIr <= V.pdf.numPages) V.pag = pagIr;
     await renderPagina();
     if (notaIr) setTimeout(() => detalleNota(notaIr), 300);
   } catch (e) {
@@ -2238,7 +2283,10 @@ function activarGestos() {
   svg.addEventListener('pointermove', e => { if (!tr) return; tr.p[1] = pt(e); pintarNotasPlano(tr); });
   svg.addEventListener('pointerup', () => {
     if (!tr) return; const t = tr; tr = null;
-    if (Math.hypot(t.p[1][0] - t.p[0][0], t.p[1][1] - t.p[0][1]) < 0.01) { pintarNotasPlano(); return; }
+    if (Math.hypot(t.p[1][0] - t.p[0][0], t.p[1][1] - t.p[0][1]) < 0.01) {
+      const en = t.h === 'enlace' && enlaceEn(t.p[0]); pintarNotasPlano(); if (en) editarEnlace(en); return;
+    }
+    if (t.h === 'enlace') return elegirDestino(t.p);
     if (t.h === 'cota') return crearCota(t.p);
     if (t.h === 'escala') return calibrarEscala(t.p);
     nuevaNotaPlano(t.h, t.p);
@@ -2255,6 +2303,7 @@ function pintarNotasPlano(temporal) {
     const a = P(p[0]), b = p[1] ? P(p[1]) : a;
     const sw = ancho * esc2;
     if (h === 'flecha') { const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L = 14 * esc2; return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col}" stroke-width="${sw}"/><path d="M${b[0]},${b[1]} L${b[0] - L * Math.cos(ang - .45)},${b[1] - L * Math.sin(ang - .45)} L${b[0] - L * Math.cos(ang + .45)},${b[1] - L * Math.sin(ang + .45)}Z" fill="${col}"/>`; }
+    if (h === 'enlace') return `<rect x="${Math.min(a[0], b[0])}" y="${Math.min(a[1], b[1])}" width="${Math.abs(b[0] - a[0])}" height="${Math.abs(b[1] - a[1])}" fill="#0A6CD6" fill-opacity=".10" stroke="#0A6CD6" stroke-dasharray="${6 * esc2} ${4 * esc2}" stroke-width="${2 * esc2}"/>`;
     if (h === 'rect') return `<rect x="${Math.min(a[0], b[0])}" y="${Math.min(a[1], b[1])}" width="${Math.abs(b[0] - a[0])}" height="${Math.abs(b[1] - a[1])}" fill="${col}" fill-opacity=".08" stroke="${col}" stroke-width="${sw}"/>`;
     if (h === 'cota' || h === 'escala') return lineaCota(a, b, col, h === 'escala' ? 'escala…' : '', esc2);
     if (h === 'nube') return `<path d="${rutaNube(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), 9 * esc2)}" fill="${col}" fill-opacity=".06" stroke="${col}" stroke-width="${sw}"/>`;
@@ -2274,14 +2323,57 @@ function pintarNotasPlano(temporal) {
     const p = (n.geom && n.geom.p) || []; if (p.length < 2) return;
     h += `<g class="cota-plano" data-id="${n.id}">${lineaCota(P(p[0]), P(p[1]), '#1F4E79', n.descripcion || '', esc2)}</g>`;
   });
+  if (V.enlacesVisibles) enlacesDelPlano().forEach(n => {
+    const p = n.geom.p, x = Math.min(p[0][0], p[1][0]) * 1000, y = Math.min(p[0][1], p[1][1]) * H;
+    const dest = S.planos.find(q => q.id === n.geom.destino), tt = dest ? dest.titulo : 'Plano no disponible';
+    h += `<g class="enlace-plano" data-id="${n.id}"><title>Ir a: ${esc(tt)}</title>${forma('enlace', p, '', 2)}
+      <g transform="translate(${x},${y}) scale(${esc2})"><rect x="0" y="-22" rx="5" width="${Math.min(260, 26 + tt.length * 6.6)}" height="20" fill="#0A6CD6"/>
+      <text x="7" y="-8" font-size="11.5" font-weight="700" fill="#fff">↗ ${esc(tt.length > 34 ? tt.slice(0, 33) + '…' : tt)}${n.geom.pag > 1 ? ' · p.' + n.geom.pag : ''}</text></g></g>`;
+  });
   if (temporal) h += forma(temporal.h, temporal.p, temporal.h === 'cota' ? '#1F4E79' : '#E30613', 3);
   (V.coincidencias || []).filter(m => m.pag === V.pag).forEach(m => { h += `<rect x="${m.r[0] * 1000}" y="${m.r[1] * H}" width="${m.r[2] * 1000}" height="${m.r[3] * H}" fill="#FFE600" fill-opacity=".45" stroke="#E3A600" stroke-width="${1.5 * esc2}"/>`; });
   svg.innerHTML = h;
   $$('.nota-plano', svg).forEach(g => g.addEventListener('click', e => { if (V.herr !== 'mover') return; e.stopPropagation(); detalleNota(g.dataset.id); }));
+  $$('.enlace-plano', svg).forEach(g => g.addEventListener('click', e => { if (V.herr !== 'mover') return; e.stopPropagation(); seguirEnlace(g.dataset.id); }));
   $$('.cota-plano', svg).forEach(g => g.addEventListener('click', e => { if (V.herr !== 'mover') return; e.stopPropagation(); editarCota(g.dataset.id); }));
   const es = escalaPlano(); const et = $('#vp-escala'); if (et) et.textContent = es ? 'Escala calibrada' : '';
   const nn = $('#vp-nn'); if (nn) { const k = notasDelPlano().filter(n => n.estado !== 'Cerrada').length; nn.textContent = k || ''; nn.style.display = k ? '' : 'none'; }
 }
+// ---------------------------------------------------------------- Enlaces entre planos (implantación → cortes, especialidades, detalles…)
+function enlacesDelPlano() { return (S.cotas || []).filter(n => n.herramienta === 'enlace' && n.origen_id === V.plano.id && (+n.pagina || 1) === V.pag && !n.eliminado && n.geom && n.geom.p && n.geom.p.length > 1); }
+function enlaceEn(q) {
+  return enlacesDelPlano().find(n => { const p = n.geom.p; return q[0] >= Math.min(p[0][0], p[1][0]) && q[0] <= Math.max(p[0][0], p[1][0]) && q[1] >= Math.min(p[0][1], p[1][1]) && q[1] <= Math.max(p[0][1], p[1][1]); });
+}
+function seguirEnlace(id) {
+  const n = tabla('Observaciones').get(id); if (!n) return;
+  const d = S.planos.find(q => q.id === n.geom.destino);
+  if (!d) return aviso('El plano enlazado ya no está en la carpeta de planos', 3500);
+  ir('plano/' + d.id + '?desde=' + V.plano.id + (n.geom.pag > 1 ? '&pag=' + n.geom.pag : ''));
+}
+/** Lista de planos para elegir el destino del enlace (con buscador). */
+function elegirDestino(p, previo) {
+  if (!puede('notas')) { pintarNotasPlano(); return aviso('Su rol no permite crear enlaces'); }
+  const lista = S.planos.filter(q => q.id !== V.plano.id).sort((a, b) => (a.bid - b.bid) || a.esp.localeCompare(b.esp) || a.titulo.localeCompare(b.titulo));
+  const fila = (q) => `<button class="destino ${previo && previo.geom.destino === q.id ? 'sel' : ''}" data-id="${q.id}" data-q="${esc(norm(q.titulo + ' ' + q.esp + ' ' + (BLOQUE[q.bid] ? BLOQUE[q.bid].nombre : 'General')))}">
+      <b>${esc(q.titulo)}</b><span>${esc(BLOQUE[q.bid] ? BLOQUE[q.bid].nombre : 'General')} · ${esc(q.esp)}</span></button>`;
+  modal(previo ? 'Cambiar enlace' : 'Enlazar a otro plano', 'Elija el plano que se abrirá al tocar el recuadro', `
+    <input id="en-q" placeholder="Buscar: corte, fachada, eléctrico, bloque 5…" class="ancho" style="width:100%;margin-bottom:8px">
+    <div class="lista-destinos" id="en-l">${lista.map(fila).join('') || '<div class="vacio">No hay otros planos cargados.</div>'}</div>
+    <label style="display:block;margin-top:10px">Página del plano destino (opcional)<input id="en-p" type="number" min="1" value="${previo && previo.geom.pag || 1}" style="width:90px;margin-left:8px"></label>
+    ${previo ? `<div class="fila-botones"><button class="btn claro" id="en-del">${ic('borrar')} Eliminar enlace</button></div>` : ''}`, 560);
+  $('#en-q').addEventListener('input', e => { const q = norm(e.target.value); $$('#en-l .destino').forEach(b => { b.style.display = !q || q.split(' ').every(w => b.dataset.q.includes(w)) ? '' : 'none'; }); });
+  $$('#en-l .destino').forEach(b => b.addEventListener('click', async () => {
+    const d = S.planos.find(q => q.id === b.dataset.id), pag = Math.max(1, +$('#en-p').value || 1);
+    const n = previo || { id: uid(), origen: 'plano', origen_id: V.plano.id, origen_nombre: V.plano.titulo, pagina: V.pag, herramienta: 'enlace', titulo: 'Enlace', estado: '', bloque_id: V.plano.bid, creado: Date.now(), creado_por: S.yo.email, historial: [] };
+    n.geom = { p: previo ? previo.geom.p : p, destino: d.id, pag }; n.descripcion = d.titulo;
+    await guardarReg('Observaciones', n); prepararNotas(); cerrarModal(); pintarNotasPlano();
+    aviso('Enlace creado: con la herramienta «Mover», toque el recuadro para abrir ' + d.titulo, 3500);
+  }));
+  if (previo) $('#en-del').onclick = async () => { await eliminarReg('Observaciones', previo.id); prepararNotas(); cerrarModal(); pintarNotasPlano(); };
+  const cerrar = $('#modal .cerrar'); if (cerrar) cerrar.addEventListener('click', () => pintarNotasPlano());
+}
+function editarEnlace(n) { elegirDestino(null, n); }
+
 // ---------------------------------------------------------------- Cotas (medidas) y escala
 function cotasDelPlano() { return (S.cotas || []).filter(n => n.origen === 'plano' && n.origen_id === V.plano.id && !n.eliminado); }
 /** Línea de cota con remates a 45° y el texto de la medida sobre la línea. */
@@ -2373,9 +2465,11 @@ function panelCapas() {
   ladoVisor(`<h3>Capas</h3><div class="tit-sec">Capas del PDF</div>${capas || '<div class="nota">Este plano no tiene capas (CAD exportado sin capas).</div>'}
     <div class="tit-sec">Anotaciones</div><label class="check"><input type="checkbox" id="vp-vnotas" ${V.notasVisibles ? 'checked' : ''}> Mostrar notas de fiscalización</label>
     <label class="check"><input type="checkbox" id="vp-vcotas" ${V.cotasVisibles ? 'checked' : ''}> Mostrar cotas (${cotasDelPlano().filter(n => n.herramienta === 'cota').length})</label>
+    <label class="check"><input type="checkbox" id="vp-venl" ${V.enlacesVisibles ? 'checked' : ''}> Mostrar enlaces a otros planos (${enlacesDelPlano().length})</label>
     ${ESTADOS_NOTA.map(e => `<label class="check"><input type="checkbox" data-est="${e}" ${V.filtroEstados.has(e) ? 'checked' : ''}> <i class="punto-c" style="background:${COLOR_ESTADO[e]}"></i> ${e}</label>`).join('')}`);
   $$('[data-occ]').forEach(ch => ch.addEventListener('change', () => { V.occ.setVisibility(ch.dataset.occ, ch.checked); renderPagina(); }));
   $('#vp-vnotas').addEventListener('change', e => { V.notasVisibles = e.target.checked; LS.set('verNotas', e.target.checked ? '1' : '0'); actualizarBotonAnot(); pintarNotasPlano(); });
+  $('#vp-venl').addEventListener('change', e => { V.enlacesVisibles = e.target.checked; LS.set('verEnlaces', e.target.checked ? '1' : '0'); pintarNotasPlano(); });
   $('#vp-vcotas').addEventListener('change', e => { V.cotasVisibles = e.target.checked; LS.set('verCotas', e.target.checked ? '1' : '0'); actualizarBotonAnot(); pintarNotasPlano(); });
   $$('[data-est]').forEach(ch => ch.addEventListener('change', () => { ch.checked ? V.filtroEstados.add(ch.dataset.est) : V.filtroEstados.delete(ch.dataset.est); pintarNotasPlano(); }));
 }
@@ -3690,12 +3784,12 @@ function pintarActividad(s) {
     <div class="nota">Un acceso = un bloque de 15 minutos con la app abierta y conectada. Toque un mes para ver su detalle.</div></div>
     <div class="tarjeta" style="margin-top:16px"><h2>Detalle de ${esc(MESES_ES[+mes.slice(5) - 1])} ${mes.slice(0, 4)}
       <span class="der"><select onchange="S.usoMes=this.value;pintarActividad($('#cfg'))">${meses.slice().reverse().map(ym => `<option value="${ym}" ${ym === mes ? 'selected' : ''}>${esc(MESES_ES[+ym.slice(5) - 1])} ${ym.slice(0, 4)}</option>`).join('')}</select></span></h2>
-    <div class="tabla-cont"><table class="tabla"><thead><tr><th>Usuario</th><th>Días que usó la app</th><th class="n">Accesos</th><th class="n">Fotos</th><th class="n">Notas</th><th class="solo-escritorio">Último uso</th><th></th></tr></thead><tbody>
+    <div class="tabla-cont"><table class="tabla"><thead><tr><th>Usuario</th><th>Días que usó la app</th><th class="n">Accesos</th><th class="n">Fotos</th><th class="n" title="Fotos guardadas en el celular del usuario que aún no llegan al Drive (último reporte)">Sin subir</th><th class="n">Notas</th><th class="solo-escritorio">Último uso</th><th></th></tr></thead><tbody>
     ${filas.map(f => `<tr><td><i class="punto-usr" style="background:${color[f.e]}"></i><b>${esc(nombreUsr(f.e))}</b><div class="nota">${esc(f.e)}${f.disp ? ' · ' + esc(f.disp) : ''}</div></td>
       <td style="white-space:nowrap"><div class="barra-dias"><span style="width:${(f.dias / maxD * 100).toFixed(0)}%;background:${color[f.e]}"></span></div><b>${f.dias}</b> día(s)</td>
-      <td class="n">${f.acc}</td><td class="n">${f.fotos}</td><td class="n">${f.notas}</td>
+      <td class="n">${f.acc}</td><td class="n">${f.fotos}</td><td class="n">${f.ult && f.ult.fp ? `<b style="color:var(--rojo)" title="${esc(f.ult.fe || 'Pendientes de subir')}">${f.ult.fp}</b>${f.ult.fe ? `<div class="nota" style="color:var(--rojo);max-width:180px">${esc(f.ult.fe)}</div>` : ''}` : '0'}</td><td class="n">${f.notas}</td>
       <td class="solo-escritorio nota">${f.ult ? esc(f.ult.f.split('-').reverse().join('/')) + ' ' + esc(f.ult.u) : 'Nunca'}</td>
-      <td>${S.fotos.some(x => norm(x.usuario || '') === f.e) ? `<button class="btn mini gris" onclick="S.filtros.fotos={usr:'${esc(f.e)}'};ir('fotos')">${ic('camara')} Ver fotos</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+      <td>${S.fotos.some(x => norm(x.usuario || '') === f.e) ? `<button class="btn mini gris" onclick="S.filtros.fotos={usr:'${esc(f.e)}',dia:''};ir('fotos')">${ic('camara')} Ver fotos</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="fila-botones"><button class="btn claro" onclick="cfgActividad($('#cfg'))">${ic('sync')} Actualizar</button></div></div>`;
 }
 
@@ -3963,10 +4057,12 @@ async function lineasDeArchivo(blob, d) {
 
 /** Divide el documento en secciones de rubro: cada sección empieza en la línea que nombra un rubro (código o descripción). */
 function seccionesDe(lineas, d) {
-  const cods = new Map(), descs = new Map(), porInicio = new Map();
+  const cods = new Map(), descs = new Map(), porInicio = new Map(), dueno = new Map();   // dueno: clave → rubros (código|descripción) a los que pertenece
+  const anota = (k, id) => { if (!dueno.has(k)) dueno.set(k, new Set()); dueno.get(k).add(id); };
   for (const r of S.R || []) {
-    const c = String(r.cod || '').trim();
-    if (c.length >= 4) cods.set(c.toLowerCase(), c);
+    const c = String(r.cod || '').trim(), idr = c + '|' + normEsp(r.d);
+    if (c.length >= 4) { cods.set(c.toLowerCase(), c); anota('c:' + c, idr); }
+    if (normEsp(r.d).length >= 8) anota('d:' + normEsp(r.d), idr);
     const k = normEsp(r.d);
     if (k.length >= 8) { descs.set(k, k); const p = k.split(' ').slice(0, 3).join(' '); if (!porInicio.has(p)) porInicio.set(p, []); porInicio.get(p).push(k); }
   }
@@ -3984,13 +4080,17 @@ function seccionesDe(lineas, d) {
     }
     if (ks.size) anclas.push({ i, ks });
   });
+  // código y descripción del MISMO rubro en líneas seguidas (≤ 3) forman una sola sección
+  const mismoRubro = (ks1, ks2) => { const a = new Set(); ks1.forEach(k => (dueno.get(k) || []).forEach(x => a.add(x))); return [...ks2].some(k => [...(dueno.get(k) || [])].some(x => a.has(x))); };
   const out = [];
   let ultima = -99;
   anclas.forEach((a, j) => {
-    // código y descripción en líneas seguidas (≤ 3) = misma sección
-    if (out.length && a.i - ultima <= 3) { const sc = out[out.length - 1]; a.ks.forEach(k => { if (!sc.k.includes(k)) sc.k.push(k); }); ultima = a.i; return; }
-    let fin = lineas.length, u = a.i;
-    for (let m = j + 1; m < anclas.length; m++) { if (anclas[m].i - u > 3) { fin = anclas[m].i; break; } u = anclas[m].i; }
+    if (out.length && a.i - ultima <= 3 && mismoRubro(out[out.length - 1].k, a.ks)) { const sc = out[out.length - 1]; a.ks.forEach(k => { if (!sc.k.includes(k)) sc.k.push(k); }); ultima = a.i; return; }
+    let fin = lineas.length, u = a.i; const ks = new Set(a.ks);
+    for (let m = j + 1; m < anclas.length; m++) {
+      if (anclas[m].i - u <= 3 && mismoRubro([...ks], anclas[m].ks)) { anclas[m].ks.forEach(k => ks.add(k)); u = anclas[m].i; continue; }
+      fin = anclas[m].i; break;
+    }
     const texto = lineas.slice(a.i, fin).join('\n');
     out.push({ k: [...a.ks], t: lineas[a.i], x: texto.length > 15000 ? texto.slice(0, 15000) + '\n…' : texto, doc: d.id, dn: d.n });
     ultima = a.i;
@@ -4003,7 +4103,7 @@ function indexarEspecificaciones() {
   if (indexando) return indexando;
   indexando = (async () => {
     const docs = docsEspecificacion(), idx = { porCod: {}, porDesc: {}, docs: docs.length, faltan: 0, sinTexto: [] };
-    const firma = String((S.R || []).length);
+    const firma = 'v2|' + (S.R || []).length;
     for (const d of docs) {
       let g = await BD.get('kv', 'esp:' + d.id);
       if (!g || g.a < (d.a || 0) || g.f !== firma) {
@@ -4031,6 +4131,55 @@ function especificacionDe(r) {
   return ESP.porCod[String(r.cod || '').trim()] || ESP.porDesc[normEsp(r.d)] || null;
 }
 
+// ---------------------------------------------------------------- Presentación ordenada del texto
+const TITULOS_ESP = /^(descripci[oó]n|definici[oó]n|alcance|unidad|materiales?|equipos?( y herramientas?)?|herramientas?|mano de obra|procedimiento|ejecuci[oó]n|proceso constructivo|m[eé]todo|requerimientos?( previos)?|especificaciones?|normas?|normativa|referencias?|control de calidad|controles?|ensayos?|pruebas?|tolerancias?|aceptaci[oó]n|recepci[oó]n|medici[oó]n( y forma de pago| y pago)?|forma de pago|pago|observaciones?|notas?|c[oó]digo|rubro|condiciones?|seguridad|limpieza|garant[ií]a|mantenimiento|instalaci[oó]n|suministro|transporte|almacenamiento|preparaci[oó]n|acabados?|consideraciones( generales)?|generalidades|objetivo|conceptos? de trabajo|personal|insumos)\b/i;
+const TITULO_COMPLETO = new RegExp('^(?:' + TITULOS_ESP.source.slice(1).replace(/\\b$/, '') + ')(?:\\s+(?:m[ií]nim[oa]s?|requerid[oa]s?|a utilizar|de medida|y pago|de pago|del rubro|generales?|t[eé]cnicas?))*$', 'i');
+const sinNum = (l) => l.replace(/^\s*(\d+(\.\d+)*|[a-z]|[ivx]+)[.)\-]+\s*/i, '');
+function esTitulo(l) {
+  const t = l.trim(); if (!t || t.length > 90) return false;
+  const letras = t.replace(/[^A-Za-zÁÉÍÓÚÑÜáéíóúñü]/g, '');
+  const mayus = letras.length >= 4 && letras.replace(/[^A-ZÁÉÍÓÚÑÜ]/g, '').length / letras.length > 0.8;
+  const base = sinNum(t).replace(/[:.\-–]+\s*$/, '');
+  if (TITULO_COMPLETO.test(base)) return true;
+  if (/:$/.test(t) && TITULOS_ESP.test(base) && base.length <= 45) return true;
+  return mayus && !/[.;]\s+\S/.test(t);
+}
+function formatoEspec(s, r) {
+  let lineas = s.x.split('\n').map(l => l.trim()).filter(Boolean);
+  let unidad = '';
+  lineas = lineas.filter(l => {
+    const m = /^\s*unidad(es)?( de medida| de pago)?\s*[:.\-–]+\s*(.{1,30})$/i.exec(sinNum(l));
+    if (m && !unidad) { unidad = m[3].trim().replace(/[.;]+$/, ''); return false; }
+    return true;
+  });
+  if (!unidad) { const m = /unidad( de medida)?\s*[:.\-–]+\s*([A-Za-z0-9²³/. ]{1,12})(?=[.;,\n]|$)/i.exec(s.x); if (m) unidad = m[2].trim(); }
+  // título: la descripción del rubro (se saltan las líneas que solo tienen el código)
+  while (lineas.length && /^\s*(rubro|[ií]tem|c[oó]digo|cod\.?)?\s*(n[°º.o]*)?\s*[:.\-]?\s*[\w.\-]{3,12}\s*$/i.test(lineas[0]) && /\d/.test(lineas[0])) lineas.shift();
+  const titulo = lineas.length && normEsp(lineas[0]).includes(normEsp(r.d).slice(0, 15)) ? lineas.shift() : r.d;
+  // Reunir en párrafos las líneas cortadas por el ancho de la página del PDF
+  const bloques = [];
+  for (const l of lineas) {
+    const previo = bloques[bloques.length - 1];
+    const vineta = /^([-•·▪●○*]|\d+(\.\d+)*[.)]|[a-z][.)])\s+/i.test(l);
+    if (esTitulo(l)) { bloques.push({ t: 'h', x: l.replace(/[:.\-–]+\s*$/, '') }); continue; }
+    if (/^\s*c[oó]digo\s*[:.\-]+\s*[\w.\-]+\s*$/i.test(l)) continue;                        // ya se muestra arriba
+    const etiqueta = /^((?:\d+(?:\.\d+)*[.)]?\s*)?[A-Za-zÁÉÍÓÚÑáéíóúñ ]{3,45}?)\s*(\.-|:|–)\s*/.exec(l);
+    const nueva = etiqueta && TITULOS_ESP.test(sinNum(etiqueta[1]).trim());
+    if (!previo || previo.t === 'h' || vineta || nueva || /[.:;]$/.test(previo.x)) { bloques.push({ t: vineta ? 'li' : 'p', x: l }); continue; }
+    previo.x += ' ' + l;
+  }
+  const negritaInicio = (x) => {   // «DESCRIPCIÓN.- Consiste en…» / «Materiales: …» → etiqueta en negrita
+    const m = /^((?:\d+(?:\.\d+)*[.)]?\s*)?[A-Za-zÁÉÍÓÚÑáéíóúñ ]{3,45}?)\s*(\.-|:|–|\.—)\s+(.+)$/.exec(x);
+    if (m && (TITULOS_ESP.test(sinNum(m[1]).trim()) || m[1] === m[1].toUpperCase())) return `<b>${esc(m[1].trim())}${m[2] === ':' ? ':' : '.'}</b> ${esc(m[3])}`;
+    return esc(x);
+  };
+  const cuerpo = bloques.map(b => b.t === 'h' ? `<h5>${esc(b.x)}</h5>` : b.t === 'li' ? `<p class="li">${negritaInicio(b.x)}</p>` : `<p>${negritaInicio(b.x)}</p>`).join('');
+  const und = unidad || r.u || '';
+  return `<div class="esp-cab"><div class="esp-tit">${esc(titulo)}</div>
+      <div class="esp-chips">${r.cod ? `<span>Código <b>${esc(r.cod)}</b></span>` : ''}${und ? `<span>Unidad <b>${esc(und)}</b>${unidad ? '' : ' <i>(presupuesto)</i>'}</span>` : ''}</div></div>
+    <div class="esp-cuerpo">${cuerpo || '<p class="nota">La especificación no tiene más texto.</p>'}</div>`;
+}
+
 /** Bloque HTML de la ventana del rubro; se completa solo cuando termina de leer los documentos. */
 function seccionEspecificacion(r) {
   const id = 'esp-' + r.n;
@@ -4046,7 +4195,7 @@ function seccionEspecificacion(r) {
       return;
     }
     const largo = s.x.length > 1800;
-    c2.innerHTML = `<div class="esp-texto ${largo ? 'corto' : ''}">${esc(s.x)}</div>
+    c2.innerHTML = `<div class="esp-texto ${largo ? 'corto' : ''}">${formatoEspec(s, r)}</div>
       <div class="fila-botones" style="margin-top:6px">${largo ? `<button class="btn mini gris" onclick="this.closest('.esp-caja').querySelector('.esp-texto').classList.remove('corto'); this.remove()">Ver completa</button>` : ''}
       <button class="btn mini claro" onclick="verDoc('${esc(s.doc)}')">${ic('archivo')} Abrir documento</button></div>
       <div class="nota">Fuente: ${esc(s.dn)}</div>`;

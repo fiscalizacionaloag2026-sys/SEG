@@ -733,3 +733,24 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rojo)}
 .punto-usr{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .barra-dias{display:inline-block;width:90px;height:8px;background:#eef1f4;border-radius:4px;margin-right:8px;vertical-align:middle;overflow:hidden}.barra-dias span{display:block;height:100%;border-radius:4px}
 .galeria .foto .pie .autor{display:block;color:#5a6b7b;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.galeria .foto .pie .autor svg{width:11px;height:11px;vertical-align:-1px}
+.aviso-pend{display:flex;gap:10px;align-items:center;background:#FFF4E5;border:1px solid #F5C07A;border-radius:10px;padding:10px 12px;margin:0 0 12px}.aviso-pend>svg{width:22px;height:22px;flex:none;color:#E87722}.aviso-pend>div{flex:1}
+.enlace-plano{cursor:pointer}.enlace-plano:hover rect:first-of-type{fill-opacity:.2}
+.lista-destinos{max-height:46vh;overflow:auto;border:1px solid #e3e7ec;border-radius:10px}
+.lista-destinos .destino{display:block;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid #eef1f4;padding:9px 12px;cursor:pointer;font:inherit}
+.lista-destinos .destino:hover,.lista-destinos .destino.sel{background:#EAF3FF}
+.lista-destinos .destino b{display:block;font-size:13.5px}.lista-destinos .destino span{font-size:11.5px;color:#6a7785}
+.vp-volver{background:#0A6CD6!important;color:#fff;max-width:240px}.vp-volver span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel-dia{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.sel-dia>button,.sel-dia>label{display:inline-flex;align-items:center;gap:6px;border:1px solid #d6dce3;background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:#2b3440}
+.sel-dia i{font-style:normal;background:#eef1f4;border-radius:999px;padding:0 7px;font-size:11.5px}
+.sel-dia .activo{background:var(--rojo);border-color:var(--rojo);color:#fff}.sel-dia .activo i{background:rgba(255,255,255,.25)}
+.sel-dia label svg{width:15px;height:15px}.sel-dia input[type=date]{border:0;background:transparent;font:inherit;font-size:12.5px;color:inherit;padding:0;min-width:0;width:118px}
+.esp-texto{white-space:normal;overflow-wrap:anywhere;word-break:normal;max-width:100%;box-sizing:border-box}
+.esp-cab{border-bottom:1px solid #e3e7ec;padding-bottom:8px;margin-bottom:8px}
+.esp-tit{font-weight:800;font-size:14px;color:#1d2733;text-transform:none}
+.esp-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.esp-chips span{background:#fff;border:1px solid #dde2e7;border-radius:999px;padding:2px 10px;font-size:12px}.esp-chips i{color:#7a8794;font-style:normal;font-size:11px}
+.esp-cuerpo h5{font-size:12.5px;font-weight:800;color:#1F4E79;text-transform:uppercase;letter-spacing:.02em;margin:12px 0 4px}
+.esp-cuerpo h5:first-child{margin-top:2px}
+.esp-cuerpo p{margin:0 0 7px;text-align:justify;hyphens:auto}
+.esp-cuerpo p.li{padding-left:14px;text-indent:-10px}
+.esp-cuerpo b{color:#1d2733}
