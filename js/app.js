@@ -3,6 +3,8 @@
 'use strict';
 // =====================================================================  ÍCONOS
 const IC = {
+  cubo: '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',
+  capas: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
   calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   usuario: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
   copiar: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/>',
@@ -581,7 +583,7 @@ async function salir(vencida) {
 
 // =====================================================================  CABECERA Y NAVEGACIÓN
 const MENU = [
-  ['inicio', 'Inicio', 'inicio'], ['cronograma', 'Cronogramas', 'crono'], ['planos', 'Planos', 'pdf'], ['documentos', 'Documentos', 'carpeta'],
+  ['inicio', 'Inicio', 'inicio'], ['cronograma', 'Cronogramas', 'crono'], ['planos', 'Planos', 'pdf'], ['modelo', 'Modelo 3D', 'cubo'], ['documentos', 'Documentos', 'carpeta'],
   ['apus', 'APUs', 'apu'], ['libro', 'Libro de Obra', 'libro'], ['reportes', 'Reportes', 'reporte'], ['notas', 'Inspecciones', 'notas'],
   ['fotos', 'Fotografías', 'camara'], ['bloques', 'Bloques', 'bloque'], ['presupuesto', 'Presupuesto', 'dinero'], ['cantidades', 'Cantidades', 'check'],
   ['montos', 'Montos', 'dinero'], ['busqueda', 'Búsqueda de rubros', 'buscar'], ['unificacion', 'Unificación de rubros', 'lista'],
@@ -632,11 +634,12 @@ function mostrar() {
   const c = $('#contenido');
   const vistas = {
     inicio: vInicio, cronograma: vCronograma, bloques: vBloques, bloque: vBloque, especialidades: vEspecialidades, capitulos: vCapitulos,
-    cantidades: vCantidades, presupuesto: vPresupuesto, montos: vMontos, busqueda: vBusqueda, unificacion: vUnificacion, planos: vPlanos, plano: vVisorPlano,
+    cantidades: vCantidades, presupuesto: vPresupuesto, montos: vMontos, busqueda: vBusqueda, unificacion: vUnificacion, planos: vPlanos, plano: vVisorPlano, modelo: vModelo,
     fotos: vFotos, notas: vNotas, documentos: vDocumentos, apus: vApus, libro: vLibro, reportes: vReportes, config: vConfig
   };
   document.body.classList.toggle('modo-reporte', raiz === 'reportes' && partes[1] === 'avance');
   document.body.dataset.vista = raiz;
+  if (raiz !== 'modelo') document.body.classList.remove('con-visor3d');
   (vistas[raiz] || vInicio)(c, partes.slice(1));
   pintarCampana();
 }
@@ -712,7 +715,7 @@ function vInicio(c) {
   const bl = BLOQUES.filter(b => !b.fuera);
   const atras = BLOQUES.filter(b => ['mod', 'crit'].includes(S.agB[b.id].estado));
   const sel = S.bloqueSel || 3;
-  const mods = [['cronograma', 'Cronogramas', 'grafico'], ['planos', 'Planos', 'pdf'], ['documentos', 'Documentos', 'carpeta'], ['apus', 'APUs', 'apu'],
+  const mods = [['cronograma', 'Cronogramas', 'grafico'], ['planos', 'Planos', 'pdf'], ['modelo', 'Modelo 3D', 'cubo'], ['documentos', 'Documentos', 'carpeta'], ['apus', 'APUs', 'apu'],
     ['libro', 'Libro de Obra', 'libro'], ['reportes', 'Reportes', 'reporte'], ['notas', 'Inspecciones', 'notas'], ['fotos', 'Fotografías', 'camara'], ['presupuesto', 'Presupuesto', 'dinero'], ['cantidades', 'Cantidades', 'check']];
   c.innerHTML = `
     <div class="solo-movil ini-movil">
@@ -4201,4 +4204,287 @@ function seccionEspecificacion(r) {
       <div class="nota">Fuente: ${esc(s.dn)}</div>`;
   }, 0);
   return `<div class="esp-caja" id="${id}"><div class="nota">Buscando…</div></div>`;
+}
+
+/* ===== modelo.js ===== */
+// =====================================================================  MODELO 3D
+// Modelo IFC exportado desde Revit (02 PLANOS/MODELO 3D). Se descarga por partes, se procesa en segundo plano
+// (vendor/3d/ifc-worker.js) y se guarda ya procesado en el equipo: después abre al instante y sin internet.
+
+const DISC_3D = {
+  'Arquitectura': '#C9B79C', 'Estructura': '#8C9AAB', 'Hidrosanitario': '#2E86DE', 'Eléctrico': '#F2A900', 'Electrónico': '#8E44AD',
+  'Mecánico': '#16A085', 'Instalaciones': '#5DADE2', 'Terreno y exteriores': '#6B8E4E', 'Otros': '#9AA5B1'
+};
+const VERSION_M3D = 3;
+const M3 = { libs: false, datos: [], escena: null, grupo: null, caja: null, cajaOn: false, ocultas: new Set(JSON.parse(LS.get('m3dOcultas') || '[]')), transp: new Set(JSON.parse(LS.get('m3dTransp') || '[]')), catOcultas: new Set() };
+
+function disciplinaDeArchivo(n) {
+  // Solo por prefijo del nombre: ARQ-…, EST_…, HID …, ELE-…, ELN-…, MEC-…  (un modelo completo se clasifica por tipo de elemento)
+  const s = norm(n), m = /^(arq|arquitectura|est|estructura|estructural|hid|hs|hidrosanitario|san|sanitario|ele|elec|electrico|eln|electronico|datos|mec|mecanico|hvac)[\s_\-.]/.exec(s);
+  if (!m) return '';
+  const k = m[1];
+  if (/^arq/.test(k)) return 'Arquitectura'; if (/^est/.test(k)) return 'Estructura'; if (/^(hid|hs|san)/.test(k)) return 'Hidrosanitario';
+  if (/^(eln|electron|datos)/.test(k)) return 'Electrónico'; if (/^ele/.test(k)) return 'Eléctrico'; return 'Mecánico';
+}
+
+async function libs3d() {
+  if (M3.libs) return;
+  const cargar = (u) => new Promise((ok, mal) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + u)); document.head.appendChild(s); });
+  if (!window.THREE) await cargar('vendor/3d/three.min.js');
+  if (!THREE.OrbitControls) await cargar('vendor/3d/OrbitControls.js');
+  M3.libs = true;
+}
+
+/** Descarga el IFC por partes de 8 MB (sirve para archivos de cientos de MB). */
+async function bajarIFC(m, progreso) {
+  let total = m.t, buf = null, desde = 0;
+  while (true) {
+    const r = await api('trozo', { id: m.id, desde, largo: 8 * 1048576 });
+    total = r.total; if (!buf) buf = new Uint8Array(total);
+    if (!r.datos) break;
+    const b = deBase64(r.datos);
+    buf.set(new Uint8Array(await b.arrayBuffer()), desde);
+    desde += b.size; progreso(desde / total);
+    if (desde >= total) break;
+  }
+  return buf.buffer;
+}
+function procesarIFC(buf, disciplina, origen, progreso) {
+  return new Promise((ok, mal) => {
+    const w = new Worker('vendor/3d/ifc-worker.js');
+    w.onmessage = (e) => {
+      const d = e.data;
+      if (d.fase) return progreso(d.p, d.fase);
+      w.terminate();
+      if (d.error) mal(new Error(d.error)); else ok(d);
+    };
+    w.onerror = (e) => { w.terminate(); mal(new Error(e.message || 'No se pudo procesar el modelo')); };
+    w.postMessage({ buf, disciplina, origen }, [buf]);
+  });
+}
+/** Devuelve el modelo procesado: del equipo si ya está, si no lo descarga y lo procesa. */
+async function modeloProcesado(m, origen, progreso) {
+  const g = await BD.get('archivos', 'm3d:' + m.id);
+  if (g && g.a >= m.a && g.v === VERSION_M3D) return g;
+  if (!navigator.onLine) { if (g) return g; throw new Error('Sin internet: el modelo «' + m.n + '» aún no se ha descargado en este equipo.'); }
+  const buf = await bajarIFC(m, p => progreso(p * 0.45, 'Descargando ' + m.n + '…'));
+  const d = await procesarIFC(buf, disciplinaDeArchivo(m.n), origen, (p, f) => progreso(0.45 + p * 0.55, f));
+  const r = { a: m.a, v: VERSION_M3D, n: m.n, grupos: d.grupos, origen: d.origen, min: d.min, max: d.max, elementos: d.elementos };
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); await BD.put('archivos', r, 'm3d:' + m.id); } catch (e) { aviso('El modelo se ve, pero no cabe en el almacenamiento del equipo para verlo sin internet', 4000); }
+  return r;
+}
+
+function modelosDisponibles() { return ((S.archivos && S.archivos.modelos) || []).slice().sort((a, b) => a.n.localeCompare(b.n)); }
+
+async function vModelo(c) {
+  const ms = modelosDisponibles();
+  if (!ms.length) {
+    c.innerHTML = migas([['Inicio', 'inicio'], ['Modelo 3D']]) + `<div class="tarjeta"><h2>Modelo 3D</h2><div class="vacio" style="text-align:left;max-width:640px;margin:0 auto">
+      <p><b>Aún no hay un modelo 3D cargado.</b> El archivo de Revit (.rvt) no se puede abrir en el navegador; hay que exportarlo a <b>IFC</b>:</p>
+      <ol style="line-height:1.7"><li>En Revit: <b>Archivo → Exportar → IFC</b>.</li><li>Versión: <b>IFC 2x3 Coordination View 2.0</b> (o IFC4 Reference View). Exporte solo la vista 3D si el modelo es muy grande.</li>
+      <li>Suba el .ifc a Drive en <b>00. APP UEAloag / 02 PLANOS / MODELO 3D</b>. Si tiene modelos separados por especialidad, nómbrelos con su prefijo: <i>ARQ-…ifc, EST-…ifc, HID-…ifc, ELE-…ifc, MEC-…ifc</i>.</li>
+      <li>Espere unos minutos (o use «Sincronizar») y vuelva a esta pestaña.</li></ol></div></div>`;
+    return;
+  }
+  document.body.classList.add('con-visor3d');
+  c.innerHTML = `<div class="visor-3d" id="v3d">
+    <div class="v3-barra"><button class="vp-b" onclick="salirModelo()" title="Volver">${ic('izq')}</button>
+      <div class="vp-tit"><b>Modelo 3D</b><span>${esc(ms.map(m => m.n.replace(/\.ifc$/i, '')).join(' · '))}</span></div>
+      <div class="v3-vistas">${[['iso', '3D'], ['planta', 'Planta'], ['frente', 'Frente'], ['lado', 'Lateral']].map(([k, t]) => `<button class="vp-b txt" onclick="vista3d('${k}')">${t}</button>`).join('')}
+        <button class="vp-b" onclick="vista3d('ajustar')" title="Encuadrar todo">${ic('zoomMenos')}</button></div>
+      <button class="vp-b txt" id="v3-bcaja" onclick="alternarCaja()">${ic('cubo')}<span>Caja de sección</span></button>
+      <button class="vp-b txt" onclick="$('#v3-lado').classList.toggle('ver')">${ic('capas')}<span>Especialidades</span></button></div>
+    <div class="v3-area"><div class="v3-vista"><canvas id="v3-lienzo"></canvas>
+      <div class="v3-carga" id="v3-carga"><div class="v3-carga-t">Preparando el modelo…</div><div class="v3-bar"><i id="v3-bar"></i></div><div class="nota" id="v3-carga-n"></div></div>
+      <div class="v3-ayuda">Arrastre para girar · dos dedos o clic derecho para mover · rueda o pellizco para acercar</div></div>
+      <aside class="v3-lado" id="v3-lado"></aside></div></div>`;
+  try {
+    await libs3d();
+    const bar = $('#v3-bar'), txt = $('.v3-carga-t'), nota = $('#v3-carga-n');
+    M3.datos = []; let origen = null;
+    for (let i = 0; i < ms.length; i++) {
+      const d = await modeloProcesado(ms[i], origen, (p, f) => { if (!$('#v3-bar')) return; bar.style.width = ((i + p) / ms.length * 100).toFixed(0) + '%'; txt.textContent = f || 'Procesando…'; nota.textContent = ms[i].n + ' · ' + (ms[i].t / 1048576).toFixed(1) + ' MB'; });
+      if (!origen) origen = d.origen;
+      M3.datos.push(d);
+      if (!$('#v3d')) return;          // el usuario salió mientras cargaba
+    }
+    montarEscena();
+    $('#v3-carga').remove();
+  } catch (e) {
+    const cg = $('#v3-carga'); if (cg) cg.innerHTML = `<div class="v3-carga-t">No se pudo abrir el modelo</div><div class="nota">${esc(e.message)}</div><div class="fila-botones" style="justify-content:center"><button class="btn" onclick="mostrar()">${ic('sync')} Reintentar</button></div>`;
+  }
+}
+function salirModelo() { document.body.classList.remove('con-visor3d'); history.length > 1 ? history.back() : ir('inicio'); }
+
+// ---------------------------------------------------------------- Escena
+function montarEscena() {
+  const T = THREE, lienzo = $('#v3-lienzo'), area = lienzo.parentElement;   // .v3-vista
+  if (M3.render) { try { M3.render.dispose(); } catch (e) { } }
+  const R = M3.render = new T.WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: 'high-performance' });
+  R.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); R.localClippingEnabled = true;
+  const E = M3.escena = new T.Scene(); E.background = new T.Color('#EEF1F5');
+  E.add(new T.HemisphereLight(0xffffff, 0x8a96a3, 1.6));
+  const sol = new T.DirectionalLight(0xffffff, 1.6); sol.position.set(0.6, 1, 0.8); E.add(sol);
+  const sol2 = new T.DirectionalLight(0xffffff, 0.5); sol2.position.set(-0.8, 0.4, -0.6); E.add(sol2);
+  M3.planos = [0, 1, 2, 3, 4, 5].map(() => new T.Plane(new T.Vector3(1, 0, 0), 1e9));
+  const raiz = M3.grupo = new T.Group(); E.add(raiz);
+  const o0 = M3.datos[0].origen, mats = new Map(), caja = new T.Box3();
+  M3.mallas = [];
+  for (const d of M3.datos) {
+    const g = new T.Group(); g.position.set(d.origen[0] - o0[0], d.origen[1] - o0[1], d.origen[2] - o0[2]); raiz.add(g);
+    for (const G of d.grupos) {
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.BufferAttribute(new Float32Array(G.pos), 3));
+      geo.setAttribute('normal', new T.BufferAttribute(new Int8Array(G.nor), 3, true));
+      geo.setIndex(new T.BufferAttribute(G.i32 ? new Uint32Array(G.idx) : new Uint16Array(G.idx), 1));
+      const nn = geo.attributes.normal.array; let ceros = 0; for (let q = 0; q < Math.min(nn.length, 300); q += 3) if (!nn[q] && !nn[q + 1] && !nn[q + 2]) ceros++;
+      if (ceros > Math.min(nn.length, 300) / 6) { geo.deleteAttribute('normal'); geo.computeVertexNormals(); }   // el IFC no trae normales
+      const sinColor = G.col[0] + G.col[1] + G.col[2] < 24 || (G.col[0] === 255 && G.col[1] === 255 && G.col[2] === 255);           // elementos sin material en el IFC: color de su especialidad
+      const k = sinColor ? 'd:' + G.disc + '|' + G.cat : G.col.join(',');
+      if (!mats.has(k)) mats.set(k, new T.MeshLambertMaterial({ color: sinColor ? tonoCategoria(G.disc, G.cat) : new T.Color(`rgb(${G.col[0]},${G.col[1]},${G.col[2]})`), transparent: G.col[3] < 0.99, opacity: G.col[3], side: T.DoubleSide, clippingPlanes: M3.planos, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+      const malla = new T.Mesh(geo, mats.get(k).clone()); malla.material.clippingPlanes = M3.planos; malla.userData = { disc: G.disc, cat: G.cat, op: G.col[3] };
+      g.add(malla); M3.mallas.push(malla);
+    }
+  }
+  raiz.updateMatrixWorld(true);
+  M3.mallas.forEach(m => { m.geometry.computeBoundingBox(); caja.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld)); });
+  M3.limites = caja.clone(); M3.caja = caja.clone();
+  const tam = caja.getSize(new T.Vector3()).length() || 50;
+  const cam = M3.cam = new T.PerspectiveCamera(45, 1, tam / 2000, tam * 20);
+  const ctl = M3.ctl = new T.OrbitControls(cam, lienzo);
+  ctl.enableDamping = false; ctl.screenSpacePanning = true; ctl.zoomToCursor = true;
+  ctl.addEventListener('change', dibujar3d);
+  // Caja de sección: aristas y 6 tiradores
+  M3.lineas = new T.Box3Helper(M3.caja, 0xE30613); M3.lineas.visible = false; E.add(M3.lineas);
+  const rt = tam / 90; M3.tiradores = [];
+  for (let i = 0; i < 6; i++) {
+    const t = new T.Mesh(new T.SphereGeometry(rt, 16, 12), new T.MeshBasicMaterial({ color: i < 2 ? 0xE30613 : i < 4 ? 0x1E9E4A : 0x0A6CD6, depthTest: false, transparent: true, opacity: .9 }));
+    t.renderOrder = 10; t.userData = { eje: Math.floor(i / 2), lado: i % 2 }; t.visible = false; E.add(t); M3.tiradores.push(t);
+  }
+  arrastreCaja(lienzo);
+  new ResizeObserver(() => ajustarTam3d()).observe(area);
+  ajustarTam3d(); aplicarVisibilidad(); actualizarCaja(); vista3d('iso'); panelLado3d();
+}
+function tonoCategoria(disc, cat) {
+  const c = new THREE.Color(DISC_3D[disc] || '#9AA5B1'); let h = 0; for (const ch of cat) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  const hsl = {}; c.getHSL(hsl); c.setHSL(hsl.h, hsl.s, Math.min(0.85, Math.max(0.3, hsl.l + ((h % 7) - 3) * 0.05))); return c;
+}
+function ajustarTam3d() {
+  const l = $('#v3-lienzo'); if (!l || !M3.render) return;
+  const a = l.parentElement, w = a.clientWidth, h = a.clientHeight;
+  M3.render.setSize(w, h, false); M3.cam.aspect = w / Math.max(1, h); M3.cam.updateProjectionMatrix(); dibujar3d();
+}
+let pedido3d = 0;
+function dibujar3d() { if (pedido3d) return; pedido3d = requestAnimationFrame(() => { pedido3d = 0; if (M3.render && $('#v3-lienzo')) M3.render.render(M3.escena, M3.cam); }); }
+
+function vista3d(k) {
+  const T = THREE, b = M3.cajaOn ? M3.caja : M3.limites, c = b.getCenter(new T.Vector3()), s = b.getSize(new T.Vector3());
+  const v2 = M3.cam.fov * Math.PI / 360, h2 = Math.atan(Math.tan(v2) * M3.cam.aspect);
+  const d = (s.length() / 2) / Math.sin(Math.min(v2, h2)) * (k === 'planta' ? 0.8 : 0.9);
+  const dir = { iso: [1, 0.85, 1.1], planta: [0, 1, 0.0001], frente: [0, 0.12, 1], lado: [1, 0.12, 0], ajustar: null }[k];
+  const v = dir ? new T.Vector3(...dir).normalize() : M3.cam.position.clone().sub(M3.ctl.target).normalize();
+  M3.ctl.target.copy(c); M3.cam.position.copy(c).add(v.multiplyScalar(d)); M3.cam.up.set(0, 1, 0);
+  M3.ctl.update(); dibujar3d();
+}
+
+// ---------------------------------------------------------------- Especialidades
+function aplicarVisibilidad() {
+  for (const m of M3.mallas) {
+    const u = m.userData, ver = !M3.ocultas.has(u.disc) && !M3.catOcultas.has(u.disc + '|' + u.cat);
+    m.visible = ver;
+    const tr = M3.transp.has(u.disc);
+    m.material.transparent = tr || u.op < 0.99; m.material.opacity = tr ? Math.min(0.18, u.op) : u.op; m.material.depthWrite = !tr; m.material.needsUpdate = true;
+  }
+  LS.set('m3dOcultas', JSON.stringify([...M3.ocultas])); LS.set('m3dTransp', JSON.stringify([...M3.transp]));
+  dibujar3d();
+}
+function panelLado3d() {
+  const discs = new Map();
+  M3.mallas.forEach(m => { const u = m.userData; if (!discs.has(u.disc)) discs.set(u.disc, new Map()); const cs = discs.get(u.disc); cs.set(u.cat, (cs.get(u.cat) || 0) + 1); });
+  const orden = Object.keys(DISC_3D).filter(d => discs.has(d)).concat([...discs.keys()].filter(d => !DISC_3D[d]));
+  const L = M3.limites, rango = (eje) => ['x', 'y', 'z'][eje];
+  const fila = (eje, t1, t2) => `<div class="v3-corte"><div class="v3-corte-t">${t1}</div>
+      <input type="range" min="0" max="1000" data-eje="${eje}" data-lado="0"><input type="range" min="0" max="1000" data-eje="${eje}" data-lado="1"><div class="nota">${t2}</div></div>`;
+  $('#v3-lado').innerHTML = `<div class="v3-sec"><div class="tit-sec">Especialidades</div>
+      <div class="fila-botones" style="margin:0 0 6px"><button class="btn mini gris" onclick="M3.ocultas.clear();M3.catOcultas.clear();aplicarVisibilidad();panelLado3d()">Ver todas</button></div>
+      ${orden.map(d => `<div class="v3-disc"><label class="check"><input type="checkbox" data-disc="${esc(d)}" ${M3.ocultas.has(d) ? '' : 'checked'}><i style="background:${DISC_3D[d] || '#999'}"></i><b>${esc(d)}</b></label>
+        <button class="v3-mini ${M3.transp.has(d) ? 'activo' : ''}" data-tr="${esc(d)}" title="Transparente">Transp.</button><button class="v3-mini" data-solo="${esc(d)}" title="Ver solo esta especialidad">Solo</button>
+        <details><summary>${discs.get(d).size} categorías</summary>${[...discs.get(d).keys()].sort().map(c => `<label class="check v3-cat"><input type="checkbox" data-cat="${esc(d + '|' + c)}" ${M3.catOcultas.has(d + '|' + c) ? '' : 'checked'}> ${esc(c)}</label>`).join('')}</details></div>`).join('')}</div>
+    <div class="v3-sec"><div class="tit-sec">Caja de sección</div>
+      <label class="check"><input type="checkbox" id="v3-caja-on" ${M3.cajaOn ? 'checked' : ''}> Activar caja de sección</label>
+      <div class="fila-botones" style="margin:6px 0"><button class="btn mini gris" onclick="corteRapido('h')">Corte horizontal</button><button class="btn mini gris" onclick="corteRapido('x')">Corte vertical X</button><button class="btn mini gris" onclick="corteRapido('z')">Corte vertical Y</button><button class="btn mini claro" onclick="corteRapido('reset')">Restablecer</button></div>
+      ${fila(1, 'Horizontal (altura)', 'Inferior · Superior')}${fila(0, 'Vertical X (izquierda – derecha)', 'Desde la izquierda · Desde la derecha')}${fila(2, 'Vertical Y (frente – fondo)', 'Desde el fondo · Desde el frente')}
+      <div class="nota">También puede arrastrar las esferas de colores de la caja en el modelo.</div></div>`;
+  $$('#v3-lado [data-disc]').forEach(i => i.addEventListener('change', () => { i.checked ? M3.ocultas.delete(i.dataset.disc) : M3.ocultas.add(i.dataset.disc); aplicarVisibilidad(); }));
+  $$('#v3-lado [data-cat]').forEach(i => i.addEventListener('change', () => { i.checked ? M3.catOcultas.delete(i.dataset.cat) : M3.catOcultas.add(i.dataset.cat); aplicarVisibilidad(); }));
+  $$('#v3-lado [data-tr]').forEach(b => b.addEventListener('click', () => { const d = b.dataset.tr; M3.transp.has(d) ? M3.transp.delete(d) : M3.transp.add(d); b.classList.toggle('activo'); aplicarVisibilidad(); }));
+  $$('#v3-lado [data-solo]').forEach(b => b.addEventListener('click', () => { M3.ocultas = new Set(orden.filter(d => d !== b.dataset.solo)); aplicarVisibilidad(); panelLado3d(); }));
+  $('#v3-caja-on').addEventListener('change', e => { M3.cajaOn = e.target.checked; actualizarCaja(); });
+  $$('#v3-lado input[type=range]').forEach(r => r.addEventListener('input', () => {
+    const e = +r.dataset.eje, ax = rango(e), f = +r.value / 1000, lo = L.min[ax], hi = L.max[ax], ep = (hi - lo) * 0.01;
+    if (!M3.cajaOn) { M3.cajaOn = true; $('#v3-caja-on').checked = true; }
+    if (+r.dataset.lado === 0) M3.caja.min[ax] = Math.min(lo + f * (hi - lo), M3.caja.max[ax] - ep);
+    else M3.caja.max[ax] = Math.max(hi - f * (hi - lo), M3.caja.min[ax] + ep);
+    actualizarCaja(true);
+  }));
+  sliders3d();
+}
+function sliders3d() {
+  const L = M3.limites;
+  $$('#v3-lado input[type=range]').forEach(r => {
+    const ax = ['x', 'y', 'z'][+r.dataset.eje], lo = L.min[ax], hi = L.max[ax], w = (hi - lo) || 1;
+    r.value = +r.dataset.lado === 0 ? Math.round((M3.caja.min[ax] - lo) / w * 1000) : Math.round((hi - M3.caja.max[ax]) / w * 1000);
+  });
+}
+
+// ---------------------------------------------------------------- Caja de sección
+function alternarCaja() { M3.cajaOn = !M3.cajaOn; const c = $('#v3-caja-on'); if (c) c.checked = M3.cajaOn; actualizarCaja(); }
+function corteRapido(k) {
+  const L = M3.limites; M3.caja.copy(L); M3.cajaOn = k !== 'reset' || M3.cajaOn;
+  if (k === 'h') M3.caja.max.y = L.min.y + (L.max.y - L.min.y) * 0.45;
+  if (k === 'x') M3.caja.max.x = (L.min.x + L.max.x) / 2;
+  if (k === 'z') M3.caja.max.z = (L.min.z + L.max.z) / 2;
+  const c = $('#v3-caja-on'); if (c) c.checked = M3.cajaOn;
+  actualizarCaja(); sliders3d();
+  if (k === 'h') vista3d('iso');
+}
+function actualizarCaja(desdeSlider) {
+  const T = THREE, b = M3.caja, on = M3.cajaOn, P = M3.planos;
+  const defs = [[1, 0, 0, -b.min.x], [-1, 0, 0, b.max.x], [0, 1, 0, -b.min.y], [0, -1, 0, b.max.y], [0, 0, 1, -b.min.z], [0, 0, -1, b.max.z]];
+  defs.forEach((d, i) => { P[i].normal.set(d[0], d[1], d[2]); P[i].constant = on ? d[3] : 1e9; });
+  M3.lineas.visible = on; M3.lineas.box = b;
+  const c = b.getCenter(new T.Vector3());
+  M3.tiradores.forEach(t => {
+    const { eje, lado } = t.userData, ax = ['x', 'y', 'z'][eje], p = c.clone(); p[ax] = lado ? b.max[ax] : b.min[ax];
+    t.position.copy(p); t.visible = on;
+  });
+  const bt = $('#v3-bcaja'); if (bt) bt.classList.toggle('activo', on);
+  if (!desdeSlider) sliders3d();
+  dibujar3d();
+}
+/** Arrastrar una esfera mueve esa cara de la caja a lo largo de su eje. */
+function arrastreCaja(lienzo) {
+  const T = THREE, ray = new T.Raycaster(), ptr = new T.Vector2();
+  let activo = null;
+  const rayo = (e) => { const r = lienzo.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ptr, M3.cam); return ray.ray; };
+  lienzo.addEventListener('pointerdown', e => {
+    if (!M3.cajaOn) return;
+    const hit = rayo(e) && ray.intersectObjects(M3.tiradores.filter(t => t.visible), false)[0];
+    if (!hit) return;
+    activo = hit.object; M3.ctl.enabled = false; lienzo.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation();
+  }, true);
+  lienzo.addEventListener('pointermove', e => {
+    if (!activo) return;
+    const r = rayo(e), { eje, lado } = activo.userData, ax = ['x', 'y', 'z'][eje];
+    const dir = new T.Vector3(); dir[ax] = 1;
+    // punto del eje más cercano al rayo del puntero
+    const p0 = activo.position.clone(), w0 = p0.clone().sub(r.origin), a = dir.dot(dir), b = dir.dot(r.direction), c = r.direction.dot(r.direction), d = dir.dot(w0), ee = r.direction.dot(w0);
+    const den = a * c - b * b; if (Math.abs(den) < 1e-8) return;
+    const s = (b * ee - c * d) / den, v = p0[ax] + s;
+    const L = M3.limites, ep = (L.max[ax] - L.min[ax]) * 0.01;
+    if (lado) M3.caja.max[ax] = Math.min(L.max[ax], Math.max(v, M3.caja.min[ax] + ep)); else M3.caja.min[ax] = Math.max(L.min[ax], Math.min(v, M3.caja.max[ax] - ep));
+    actualizarCaja();
+  });
+  const fin = () => { if (activo) { activo = null; M3.ctl.enabled = true; } };
+  lienzo.addEventListener('pointerup', fin); lienzo.addEventListener('pointercancel', fin);
 }
