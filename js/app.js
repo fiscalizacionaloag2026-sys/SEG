@@ -428,7 +428,7 @@ function prepararFotos() {
     return Object.assign(f, { fecha: new Date(Number(f.fecha) || f.actualizado), bid: Number(f.bloque_id) || 0, rub: r, esp: f.especialidad || '', desc: f.descripcion || (r ? r.d : f.capitulo || '') });
   }).sort((a, b) => b.fecha - a.fecha);
 }
-const ES_MEDIDA = (n) => n.herramienta === 'cota' || n.herramienta === 'escala' || n.herramienta === 'enlace';
+const ES_MEDIDA = (n) => ['cota', 'escala', 'enlace', 'trazo'].includes(n.herramienta);
 function prepararNotas() {
   const todas = registros('Observaciones');
   S.notas = todas.filter(n => !ES_MEDIDA(n)).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
@@ -584,7 +584,7 @@ async function salir(vencida) {
 // =====================================================================  CABECERA Y NAVEGACIÓN
 const MENU = [
   ['inicio', 'Inicio', 'inicio'], ['cronograma', 'Cronogramas', 'crono'], ['planos', 'Planos', 'pdf'], ['modelo', 'Modelo 3D', 'cubo'], ['documentos', 'Documentos', 'carpeta'],
-  ['apus', 'APUs', 'apu'], ['libro', 'Libro de Obra', 'libro'], ['reportes', 'Reportes', 'reporte'], ['notas', 'Inspecciones', 'notas'],
+  ['apus', 'APUs', 'apu'], ['libro', 'Libro de Obra', 'libro'], ['reportes', 'Reportes', 'reporte'],
   ['fotos', 'Fotografías', 'camara'], ['bloques', 'Bloques', 'bloque'], ['presupuesto', 'Presupuesto', 'dinero'], ['cantidades', 'Cantidades', 'check'],
   ['montos', 'Montos', 'dinero'], ['busqueda', 'Búsqueda de rubros', 'buscar'], ['unificacion', 'Unificación de rubros', 'lista'],
   ['config', 'Configuración', 'ajustes']
@@ -716,7 +716,7 @@ function vInicio(c) {
   const atras = BLOQUES.filter(b => ['mod', 'crit'].includes(S.agB[b.id].estado));
   const sel = S.bloqueSel || 3;
   const mods = [['cronograma', 'Cronogramas', 'grafico'], ['planos', 'Planos', 'pdf'], ['modelo', 'Modelo 3D', 'cubo'], ['documentos', 'Documentos', 'carpeta'], ['apus', 'APUs', 'apu'],
-    ['libro', 'Libro de Obra', 'libro'], ['reportes', 'Reportes', 'reporte'], ['notas', 'Inspecciones', 'notas'], ['fotos', 'Fotografías', 'camara'], ['presupuesto', 'Presupuesto', 'dinero'], ['cantidades', 'Cantidades', 'check']];
+    ['libro', 'Libro de Obra', 'libro'], ['reportes', 'Reportes', 'reporte'], ['fotos', 'Fotografías', 'camara'], ['presupuesto', 'Presupuesto', 'dinero'], ['cantidades', 'Cantidades', 'check']];
   c.innerHTML = `
     <div class="solo-movil ini-movil">
       <div class="mosaico-mod">${mods.map((m, i) => `<a class="${i === 0 ? 'principal' : ''}" onclick="ir('${m[0]}')">${ic(m[2])}<span>${m[1]}</span></a>`).join('')}</div>
@@ -948,15 +948,37 @@ function vTablaCantidades(c, base) {
       ${selectoresRubros(F, base, 'cant')}
       <select onchange="S.filtros.cant.av=this.value;S.pag=1;mostrar()"><option value="">Todo % avance</option><option value="v" ${F.av === 'v' ? 'selected' : ''}>Verde ≥ 90%</option><option value="a" ${F.av === 'a' ? 'selected' : ''}>Amarillo 70–89%</option><option value="r" ${F.av === 'r' ? 'selected' : ''}>Rojo &lt; 70%</option></select>
     </div>
-    <div class="tabla-cont"><table class="tabla tabla-movil"><thead><tr><th>N°</th><th>Código</th><th>Descripción</th><th>Und</th><th class="n">Contractual</th><th class="n">Ejecutado</th><th class="n">Pendiente</th><th class="n">% Avance</th></tr></thead><tbody>
-    ${ver.map(r => `<tr class="fila" onclick="detalleRubro(${r.n})"><td class="c-oculta">${r.n}</td><td class="c-cod">${esc(r.cod)}<span class="solo-movil"> · N° ${r.n}</span></td><td class="c-desc">${esc(r.d)}<div class="nota">${esc(r.bx)} · ${esc(r.c)}</div></td><td class="c-oculta">${esc(r.u)}</td>
-      <td class="n c-cant">${fmtN(r.q)} ${esc(r.u)}</td><td class="n c-oculta">${fmtN(r.ea)}</td><td class="n c-oculta ${r.q - r.ea > 1e-9 ? 'saldo-mal' : 'saldo-ok'}">${fmtN(Math.max(0, r.q - r.ea))}</td>
-      <td class="n c-pct"><span class="pill ${colorAv(r.avc)}">${fmtP(r.av, 0)}</span></td></tr>`).join('') || `<tr><td colspan="8"><div class="vacio">Sin rubros con estos filtros</div></td></tr>`}
-    </tbody></table></div>
+    <div class="tabla-cont"><table class="tabla tabla-movil t-cant"><thead><tr><th>N°</th><th>Código</th><th>Descripción</th><th>Und</th><th class="n">Contractual</th><th class="n">Ejecutado</th><th class="n">Pendiente</th><th class="n">Cantidad real</th><th class="n">% Avance</th></tr></thead><tbody>
+    ${ver.map(r => { const cr = cantReal(r); return `<tr class="fila" onclick="detalleRubro(${r.n})"><td class="c-oculta">${r.n}</td><td class="c-cod">${esc(r.cod)}<span class="solo-movil"> · N° ${r.n}</span></td><td class="c-desc">${esc(r.d)}<div class="nota">${esc(r.bx)} · ${esc(r.c)}</div></td><td class="c-oculta">${esc(r.u)}</td>
+      <td class="n c-cant">${fmtN(r.q)} ${esc(r.u)}<div class="valor">${fmt$(r.q * r.pu, 2)}</div></td><td class="n c-oculta">${fmtN(r.ea)}<div class="valor">${fmt$(r.ea * r.pu, 2)}</div></td>
+      <td class="n c-oculta ${r.q - r.ea > 1e-9 ? 'saldo-mal' : 'saldo-ok'}">${fmtN(Math.max(0, r.q - r.ea))}<div class="valor">${fmt$(Math.max(0, r.q - r.ea) * r.pu, 2)}</div></td>
+      <td class="n c-real" onclick="event.stopPropagation()">${puede('notas') ? `<input type="number" step="any" min="0" class="in-real" data-n="${r.n}" value="${cr === null ? '' : cr}" placeholder="—">` : (cr === null ? '–' : fmtN(cr))}<div class="valor">${cr === null ? '' : fmt$(cr * r.pu, 2)}</div>${cr !== null && Math.abs(cr - r.q) > 1e-9 ? `<div class="nota ${cr > r.q ? 'saldo-mal' : 'saldo-ok'}">${cr > r.q ? '+' : ''}${fmtN(cr - r.q)}</div>` : ''}</td>
+      <td class="n c-pct"><span class="pill ${colorAv(r.avc)}">${fmtP(r.av, 0)}</span></td></tr>`; }).join('') || `<tr><td colspan="9"><div class="vacio">Sin rubros con estos filtros</div></td></tr>`}
+    </tbody>${lista.length ? totalesCantidades(lista) : ''}</table></div>
     ${pags > 1 ? `<div class="paginas">${paginas(pags)}</div>` : ''}
     <div class="nota" style="margin-top:10px">Colores: verde ≥ 90% · amarillo 70–89% · rojo &lt; 70% de la cantidad contractual ejecutada. Toque un rubro para ver programación, ejecución, fotos y actuación de fiscalización.</div></div>`;
+  $$('.in-real', c).forEach(i => i.addEventListener('change', async () => {
+    const r = S.porN[i.dataset.n], v = i.value === '' ? null : Math.max(0, +i.value);
+    const reg = Object.assign(tabla('Cantidades_Reales').get(String(r.n)) || { id: String(r.n) }, { rubro: r.n, codigo: r.cod, cantidad: v === null ? '' : v, eliminado: v === null });
+    await guardarReg('Cantidades_Reales', reg); const pos = c.querySelector('.tabla-cont').scrollLeft; vTablaCantidades(c, base); const t = c.querySelector('.tabla-cont'); if (t) t.scrollLeft = pos;
+    const sig = c.querySelector(`.in-real[data-n="${r.n}"]`); if (sig) { const fila = sig.closest('tr').nextElementSibling; const x = fila && fila.querySelector('.in-real'); if (x) x.focus(); }
+  }));
   const inp = $('#q-cant');
   inp.addEventListener('input', debounce(() => { F.q = inp.value; S.pag = 1; const pos = inp.selectionStart; mostrar(); const n = $('#q-cant'); n.focus(); n.setSelectionRange(pos, pos); }, 300));
+}
+/** Cantidad real medida en obra (ingresada por fiscalización); null si no se ha medido. */
+function cantReal(r) { const x = tabla('Cantidades_Reales').get(String(r.n)); return x && !x.eliminado && x.cantidad !== '' && x.cantidad !== null && x.cantidad !== undefined ? +x.cantidad : null; }
+/** Fila de totales: valores siempre; cantidades solo si todos son el mismo rubro (mismo rubro unificado, o mismo código y unidad). */
+function totalesCantidades(lista) {
+  const claveRub = (r) => S.uniDe && S.uniDe[r.n] ? 'U' + S.uniDe[r.n].n : r.cod + '|' + norm(r.d) + '|' + r.u;
+  const mismo = new Set(lista.map(claveRub)).size === 1, u = lista[0].u;
+  const sum = (f) => lista.reduce((s, r) => s + f(r), 0);
+  const reales = lista.filter(r => cantReal(r) !== null);
+  const q = sum(r => r.q), e = sum(r => r.ea || 0), p = sum(r => Math.max(0, r.q - (r.ea || 0))), qr = sum(r => cantReal(r) || 0);
+  const celda = (cant, val) => `<td class="n">${mismo ? `<b>${fmtN(cant)} ${esc(u)}</b>` : ''}<div class="valor"><b>${fmt$(val, 2)}</b></div></td>`;
+  return `<tfoot><tr class="fila-total"><td class="c-oculta"></td><td class="c-cod"></td><td class="c-desc"><b>TOTAL (${lista.length} rubro${lista.length > 1 ? 's' : ''})</b>${mismo ? `<div class="nota">Mismo rubro en ${lista.length} ubicación(es)</div>` : '<div class="nota">Rubros distintos: solo se suman los valores</div>'}</td><td class="c-oculta"></td>
+    ${celda(q, sum(r => r.q * r.pu))}${celda(e, sum(r => (r.ea || 0) * r.pu)).replace('<td class="n">', '<td class="n c-oculta">')}${celda(p, sum(r => Math.max(0, r.q - (r.ea || 0)) * r.pu)).replace('<td class="n">', '<td class="n c-oculta">')}
+    ${reales.length ? celda(qr, sum(r => (cantReal(r) || 0) * r.pu)) : '<td class="n">–</td>'}<td class="c-pct"></td></tr></tfoot>`;
 }
 function paginas(n) {
   const p = S.pag, set = new Set([1, n, p - 1, p, p + 1, p - 2, p + 2].filter(x => x >= 1 && x <= n));
@@ -1117,31 +1139,42 @@ function proyecto(lista, F, base, tipo) {
     return `<tr class="${n.hoja ? 'pj-tarea' : 'pj-res'}${atraso ? ' pj-atr' : ''}"><td class="pj-id">${i + 1}</td>
       <td class="pj-nom" style="padding-left:${8 + it.nivel * 16}px" onclick="${accion}" title="${esc(n.nombre)}">${tog}${esc(n.nombre)}</td>
       <td class="pj-c">${dur}</td><td class="pj-c">${dI ? fmtF(dI) : esc(S.meses[ini].c)}</td><td class="pj-c">${dF ? fmtF(dF) : esc(S.meses[fin].c)}</td>
-      <td class="pj-c"><b>${fmtP(real, 0)}</b></td><td class="pj-t"><div class="pj-lin">${barra}</div></td></tr>`;
+      <td class="pj-c"><b>${tipo === 'V' ? fmtP(real, 0) : ejecutadoQ(n)}</b></td><td class="pj-t"><div class="pj-lin">${barra}</div></td></tr>`;
   };
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
       <button class="btn claro" onclick="${act(() => { S.exp = new Set(todas); mostrar(); })}">Expandir todo</button>
       <button class="btn claro" onclick="${act(() => { S.exp = new Set(); mostrar(); })}">Contraer todo</button>
       <span class="nota" style="align-self:center">Toque una tarea resumen para abrirla; toque un rubro para ver su detalle.</span></div>
     <div class="tabla-cont pj"><table class="pj-tabla" style="--corte:${xCorte}%;--mw:${anchoMes}%">
-      <thead><tr><th class="pj-id">Id</th><th class="pj-nom">Nombre de tarea</th><th class="pj-c">Duración</th><th class="pj-c">Comienzo</th><th class="pj-c">Fin</th><th class="pj-c">% compl.</th>
+      <thead><tr><th class="pj-id">Id</th><th class="pj-nom">Nombre de tarea</th><th class="pj-c">Duración</th><th class="pj-c">Comienzo</th><th class="pj-c">Fin</th><th class="pj-c">${tipo === 'V' ? '% compl.' : 'Ejecutado'}</th>
         <th class="pj-t"><div class="pj-meses">${S.meses.map((m, i) => `<div class="${i === S.corte - 1 ? 'corte' : ''}">${esc(m.l)}</div>`).join('')}</div></th></tr></thead>
       <tbody>${filas.map(fila).join('')}</tbody></table></div>
     <div class="leyenda-g"><span><i style="background:#1F2937;height:6px"></i>Tarea resumen</span><span><i style="background:#8DB4E2;height:8px"></i>Tarea programada</span>
       <span><i style="background:#1F4E79;height:8px"></i>Avance ejecutado</span><span><i style="background:#F4B6B9;height:8px"></i>Tarea atrasada</span>
-      <span><i style="background:#E30613;width:2px;height:12px"></i>Fecha de corte</span><span><b style="font-size:.75rem;color:#1F4E79">${tipo === 'V' ? '$ 1,234' : '12.5 m2'}</b> ${tipo === 'V' ? 'Valor programado del mes' : 'Cantidad programada del mes (en resúmenes: % del grupo)'}</span>${S.datos.fechaInicio ? '' : '<span class="nota">Ingrese la fecha de inicio en el Excel para ver fechas reales.</span>'}</div>`;
+      <span><i style="background:#E30613;width:2px;height:12px"></i>Fecha de corte</span><span><b style="font-size:.75rem;color:#1F4E79">${tipo === 'V' ? '$ 1,234' : '12.5 m2'}</b> ${tipo === 'V' ? 'Valor programado del mes' : 'Cantidad programada del mes (en resúmenes, solo si todos sus rubros tienen la misma unidad)'}</span>${S.datos.fechaInicio ? '' : '<span class="nota">Ingrese la fecha de inicio en el Excel para ver fechas reales.</span>'}</div>`;
 }
 
+/** Unidad común de un grupo de rubros (para sumar cantidades); '' si mezcla unidades. */
+function unidadComun(rubros) { const us = new Set(rubros.map(r => norm(String(r.u || '').trim()))); return us.size === 1 ? rubros[0].u : ''; }
+const fmtQ = (x, u) => fmtN(x, x < 10 ? 2 : x < 1000 ? 1 : 0) + (u ? ' ' + u : '');
 /** Valor programado de cada mes sobre la barra: $ en valorado; cantidad y unidad en físico (o % del grupo en tareas resumen). */
 function valoresMes(n, tipo, anchoMes) {
   const nM = S.datos.meses, v = new Array(nM).fill(0);
   let peso = 0;
-  n.rubros.forEach(r => { peso += r.peso; r.prog.forEach((p, m) => { if (p > 0) v[m] += tipo === 'V' ? r.q * p / 100 * r.pu : n.hoja ? r.q * p / 100 : r.peso * p / 100; }); });
+  const u = n.hoja ? n.r.u : unidadComun(n.rubros);
+  if (tipo !== 'V' && !u) return '';                          // físico: solo cantidades (no se suman unidades distintas)
+  n.rubros.forEach(r => { peso += r.peso; r.prog.forEach((p, m) => { if (p > 0) v[m] += tipo === 'V' ? r.q * p / 100 * r.pu : r.q * p / 100; }); });
   return v.map((x, m) => {
     if (x <= 0) return '';
-    const t = tipo === 'V' ? fmt$(x, x < 100 ? 2 : 0) : n.hoja ? fmtN(x, x < 10 ? 2 : x < 1000 ? 1 : 0) + ' ' + n.r.u : fmtP(peso ? x / peso : 0, 1);
+    const t = tipo === 'V' ? fmt$(x, x < 100 ? 2 : 0) : fmtQ(x, u);
     return `<span class="pj-val${tipo === 'V' ? ' v' : ''}" style="left:${m * anchoMes}%;width:${anchoMes}%" title="${esc(S.meses[m].l)}: ${esc(t)}">${esc(t)}</span>`;
   }).join('');
+}
+function ejecutadoQ(n) {
+  const u = n.hoja ? n.r.u : unidadComun(n.rubros);
+  if (!u) return '<span class="nota">—</span>';
+  const e = n.rubros.reduce((s, r) => s + (r.ea || 0), 0), q = n.rubros.reduce((s, r) => s + r.q, 0);
+  return `${fmtQ(e, u)}<div class="nota">de ${fmtQ(q, '')}</div>`;
 }
 function gruposCrono(lista, F, base) {
   // Agrupa por el siguiente nivel: bloque → especialidad → capítulo → rubro
@@ -1154,6 +1187,7 @@ function gruposCrono(lista, F, base) {
   return [...g.values()].map(x => Object.assign(x, { ag: agregar(x.rubros) })).sort((a, b) => b.ag.monto - a.ag.monto);
 }
 function tablaCrono(lista, F, base, tipo) {
+  if (tipo !== 'V') return tablaCronoCantidades(lista, F, base);
   const grupos = gruposCrono(lista, F, base);
   const tot = (a) => tipo === 'V' ? a.monto : a.peso;
   const parc = (arr, m) => m === 0 ? arr[0] : arr[m] - arr[m - 1];
@@ -1167,6 +1201,31 @@ function tablaCrono(lista, F, base, tipo) {
   return `<div class="tabla-cont"><table class="tabla"><thead><tr><th>Actividad</th><th class="n">${tipo === 'V' ? 'Monto' : 'Peso obra'}</th>${S.meses.map((x, i) => `<th class="n ${i === S.corte - 1 ? 'rojo' : ''}">${x.c}</th>`).join('')}<th class="n">Ejec.</th></tr></thead>
     <tbody>${grupos.map(g => filaG(g)).join('')}${filaG({ nombre: 'TOTAL', ag: agT }, 'grupo')}</tbody></table></div>
     <div class="nota" style="margin-top:8px">Cada celda: programado del mes (arriba) y ejecutado del mes (abajo, en rojo) ${tipo === 'V' ? 'en dólares' : 'como % del grupo'}.</div>`;
+}
+
+/** Cronograma físico en cantidades: grupos desplegables y, dentro, cada rubro con su cantidad programada y ejecutada por mes. */
+function tablaCronoCantidades(lista, F, base) {
+  const grupos = gruposCrono(lista, F, base);
+  S.expT = S.expT || new Set();
+  const unoSolo = grupos.length === 1;
+  const celdas = (rubros, u) => S.meses.map((x, m) => {
+    if (!u) return '<td class="n">–</td>';
+    const p = rubros.reduce((s, r) => s + r.q * (r.prog[m] || 0) / 100, 0), e = rubros.reduce((s, r) => s + (r.ejec[m] || 0), 0);
+    return `<td class="n">${p ? fmtQ(p, '') : '–'}<div class="nota" style="color:${m < S.corte ? '#E30613' : '#bbb'}">${e ? fmtQ(e, '') : ''}</div></td>`;
+  }).join('');
+  let h = '';
+  grupos.forEach((g, gi) => {
+    const u = unidadComun(g.rubros), abierto = unoSolo || S.expT.has(g.nombre);
+    const q = g.rubros.reduce((s, r) => s + r.q, 0), e = g.rubros.reduce((s, r) => s + (r.ea || 0), 0);
+    h += `<tr class="grupo fila" onclick="${act(() => { S.expT.has(g.nombre) ? S.expT.delete(g.nombre) : S.expT.add(g.nombre); mostrar(); })}"><td>${unoSolo ? '' : abierto ? '▾ ' : '▸ '}${esc(g.nombre)} <span class="nota">(${g.rubros.length} rubros)</span></td>
+      <td class="n">${u ? fmtQ(q, u) : '<span class="nota">varias unidades</span>'}</td>${celdas(g.rubros, u)}<td class="n"><b>${u ? fmtQ(e, '') : '–'}</b></td></tr>`;
+    if (abierto) g.rubros.slice().sort((a, b) => a.n - b.n).forEach(r => {
+      h += `<tr class="fila" onclick="detalleRubro(${r.n})"><td style="padding-left:22px">N° ${r.n} · ${esc(r.d)}</td><td class="n">${fmtQ(r.q, r.u)}</td>${celdas([r], r.u)}<td class="n"><b>${fmtQ(r.ea || 0, '')}</b></td></tr>`;
+    });
+  });
+  return `<div class="tabla-cont"><table class="tabla t-crono-q"><thead><tr><th>Actividad</th><th class="n">Cantidad total</th>${S.meses.map((x, i) => `<th class="n ${i === S.corte - 1 ? 'rojo' : ''}">${x.c}</th>`).join('')}<th class="n">Ejecutado</th></tr></thead>
+    <tbody>${h}</tbody></table></div>
+    <div class="nota" style="margin-top:8px">Cada celda: cantidad programada del mes (arriba) y cantidad ejecutada del mes (abajo, en rojo), en la unidad del rubro. Toque un grupo para ver sus rubros. Los grupos con rubros de distintas unidades no se suman.</div>`;
 }
 
 // =====================================================================  POR ESPECIALIDAD / CAPÍTULO
@@ -2163,12 +2222,15 @@ function itemPlano(p) {
 const COLOR_ESTADO = { 'Abierta': '#E30613', 'En proceso': '#F28C28', 'Corregida': '#2F6FDE', 'Cerrada': '#1E9E4A' };
 const ESTADOS_NOTA = ['Abierta', 'En proceso', 'Corregida', 'Cerrada'];
 const HERRAMIENTAS = [['mover', 'Mover / seleccionar', 'mano'], ['punto', 'Punto', 'punto'], ['flecha', 'Flecha', 'flecha'], ['rect', 'Rectángulo', 'rect'], ['nube', 'Nube', 'nubeo'],
-  ['texto', 'Texto', 'texto'], ['foto', 'Foto', 'camara'], ['audio', 'Audio', 'audio'], ['firma', 'Firma', 'firma'], ['cota', 'Cota (medida)', 'regla'], ['escala', 'Escala', 'escala'], ['enlace', 'Enlace a otro plano', 'enlace']];
+  ['texto', 'Texto', 'texto'], ['foto', 'Foto', 'camara'], ['audio', 'Audio', 'audio'], ['firma', 'Firma', 'firma'], ['cota', 'Cota (medida)', 'regla'], ['escala', 'Escala', 'escala'], ['enlace', 'Enlace a otro plano', 'enlace'], ['trazo', 'Dibujo libre (colores)', 'lapiz']];
+/** 10 colores del dibujo libre (para marcar en obra las cantidades de distintos rubros). */
+const COLORES_TRAZO = ['#E30613', '#0A6CD6', '#1E9E4A', '#F2C200', '#F28C28', '#8E44AD', '#E84393', '#00B5D8', '#8B5A2B', '#222222'];
+const NOMBRES_COLOR = ['Rojo', 'Azul', 'Verde', 'Amarillo', 'Naranja', 'Morado', 'Rosado', 'Celeste', 'Café', 'Negro'];
 IC.enlace = '<path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/>';
 IC.regla = '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>';
 IC.escala = '<path d="M3 12h18M3 8v8M21 8v8M8 10v4M13 10v4M17 11v2"/>';
 IC.mano = '<path d="M8 13V5.5a1.5 1.5 0 013 0V12M11 11V4.5a1.5 1.5 0 013 0V12M14 11.5V6a1.5 1.5 0 013 0v8a7 7 0 01-7 7h-.5A6.5 6.5 0 015 17.6L3.4 14a1.5 1.5 0 012.6-1.4L8 15"/>';
-const V = { pdf: null, pag: 1, zoom: 1, occ: null, herr: 'mover', texto: null, coincidencias: [], filtroEstados: new Set(ESTADOS_NOTA), notasVisibles: LS.get('verNotas') !== '0', cotasVisibles: LS.get('verCotas') !== '0', enlacesVisibles: LS.get('verEnlaces') !== '0', render: null };
+const V = { pdf: null, pag: 1, zoom: 1, occ: null, herr: 'mover', texto: null, coincidencias: [], filtroEstados: new Set(ESTADOS_NOTA), notasVisibles: LS.get('verNotas') !== '0', cotasVisibles: LS.get('verCotas') !== '0', enlacesVisibles: LS.get('verEnlaces') !== '0', trazosVisibles: LS.get('verTrazos') !== '0', colorTrazo: +LS.get('colorTrazo') || 0, coloresOcultos: new Set(JSON.parse(LS.get('coloresOcultos') || '[]')), render: null };
 
 async function vVisorPlano(c, p) {
   const id = p[0], pl = S.planos.find(x => x.id === id);
@@ -2180,17 +2242,21 @@ async function vVisorPlano(c, p) {
     <div class="vp-barra">
       <button class="vp-b" onclick="history.length>1?history.back():ir('planos/${pl.bid}')" title="Volver">${ic('izq')}</button>
       ${origen ? `<button class="vp-b txt vp-volver" onclick="history.back()" title="Volver al plano anterior">${ic('izq')}<span>${esc(origen.titulo.slice(0, 28))}</span></button>` : ''}
-      <div class="vp-tit"><b>${esc(pl.titulo)}</b><span>${esc(BLOQUE[pl.bid] ? BLOQUE[pl.bid].nombre : 'General')} · ${esc(pl.esp)}</span></div>
+      ${navPlanos(pl)}
       <div class="vp-grupo"><button class="vp-b" data-a="pagAnt">${ic('izq')}</button><span id="vp-pag">–</span><button class="vp-b" data-a="pagSig">${ic('der')}</button></div>
       <div class="vp-grupo"><button class="vp-b" data-a="zMenos">${ic('zoomMenos')}</button><span id="vp-zoom">–</span><button class="vp-b" data-a="zMas">${ic('zoomMas')}</button><button class="vp-b txt" data-a="ajustar">Ajustar</button></div>
       <div class="vp-grupo"><button class="vp-b" data-a="buscar" title="Buscar en el plano">${ic('buscar')}</button><button class="vp-b" data-a="capas" title="Capas">${ic('capas')}</button><button class="vp-b" data-a="notas" title="Lista de notas">${ic('notas')}<i class="burbuja" id="vp-nn"></i></button>
         <button class="vp-b txt ${V.notasVisibles || V.cotasVisibles ? 'activo' : ''}" data-a="anot" id="vp-anot" title="Encender o apagar las anotaciones">${ic('ojo')}<span id="vp-anot-t">${V.notasVisibles || V.cotasVisibles ? 'Anotaciones: sí' : 'Anotaciones: no'}</span></button></div>
     </div>
-    ${puede('notas') ? `<div class="vp-herr">${HERRAMIENTAS.map(h => `<button data-h="${h[0]}" class="${h[0] === 'mover' ? 'activo' : ''}" title="${h[1]}">${ic(h[2])}<span>${h[1].split(' /')[0]}</span></button>`).join('')}</div>` : ''}
+    ${puede('notas') ? `<div class="vp-herr">${HERRAMIENTAS.map(h => `<button data-h="${h[0]}" class="${h[0] === 'mover' ? 'activo' : ''}" title="${h[1]}">${ic(h[2])}<span>${h[1].split(' /')[0]}</span></button>`).join('')}</div>
+      <div class="vp-paleta oculto" id="vp-paleta"><span class="nota">Color:</span>${COLORES_TRAZO.map((c, i) => `<button data-col="${i}" class="${i === V.colorTrazo ? 'activo' : ''}" style="background:${c}" title="${NOMBRES_COLOR[i]}: ${esc(nombreColor(i))}"></button>`).join('')}
+        <span class="vp-pal-nom" id="vp-pal-nom">${esc(nombreColor(V.colorTrazo))}</span><button class="btn mini claro" onclick="panelCapas()">${ic('capas')} Ver / ocultar colores</button></div>` : ''}
     <div class="vp-area"><div class="vp-cuerpo" id="vp-cuerpo"><div class="vp-cargando" id="vp-estado"><div class="girando"></div>Abriendo plano…</div><div class="vp-pagina" id="vp-pagina"><canvas id="vp-canvas"></canvas><svg id="vp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></div></div>
     <div class="vp-lado oculto" id="vp-lado"></div></div></div>`;
   $$('.vp-barra [data-a]').forEach(b => b.addEventListener('click', () => accionVisor(b.dataset.a)));
-  $$('.vp-herr [data-h]').forEach(b => b.addEventListener('click', () => { V.herr = b.dataset.h; $$('.vp-herr [data-h]').forEach(x => x.classList.toggle('activo', x === b)); $('#vp-cuerpo').classList.toggle('dibujando', V.herr !== 'mover'); }));
+  $$('.vp-herr [data-h]').forEach(b => b.addEventListener('click', () => { V.herr = b.dataset.h; $$('.vp-herr [data-h]').forEach(x => x.classList.toggle('activo', x === b)); $('#vp-cuerpo').classList.toggle('dibujando', V.herr !== 'mover'); const pa = $('#vp-paleta'); if (pa) pa.classList.toggle('oculto', V.herr !== 'trazo'); }));
+  $$('#vp-paleta [data-col]').forEach(b => b.addEventListener('click', () => { V.colorTrazo = +b.dataset.col; LS.set('colorTrazo', V.colorTrazo); V.coloresOcultos.delete(V.colorTrazo); $$('#vp-paleta [data-col]').forEach(x => x.classList.toggle('activo', x === b)); $('#vp-pal-nom').textContent = nombreColor(V.colorTrazo); pintarNotasPlano(); }));
+  const sel = $('#vp-ir'); if (sel) sel.addEventListener('change', () => { if (sel.value) ir('plano/' + sel.value); });
   try {
     if (!window.pdfjsLib) throw new Error('No se cargó el visor de PDF');
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
@@ -2243,13 +2309,13 @@ function accionVisor(a) {
   if (a === 'capas') panelCapas();
   if (a === 'notas') panelNotasPlano();
   if (a === 'anot') {
-    const ver = !(V.notasVisibles || V.cotasVisibles);
-    V.notasVisibles = V.cotasVisibles = ver; LS.set('verNotas', ver ? '1' : '0'); LS.set('verCotas', ver ? '1' : '0');
+    const ver = !(V.notasVisibles || V.cotasVisibles || V.trazosVisibles);
+    V.notasVisibles = V.cotasVisibles = V.trazosVisibles = ver; LS.set('verNotas', ver ? '1' : '0'); LS.set('verCotas', ver ? '1' : '0'); LS.set('verTrazos', ver ? '1' : '0');
     actualizarBotonAnot(); pintarNotasPlano(); aviso(ver ? 'Anotaciones visibles' : 'Anotaciones ocultas', 1500);
   }
 }
 function actualizarBotonAnot() {
-  const b = $('#vp-anot'); if (!b) return; const ver = V.notasVisibles || V.cotasVisibles;
+  const b = $('#vp-anot'); if (!b) return; const ver = V.notasVisibles || V.cotasVisibles || V.trazosVisibles;
   b.classList.toggle('activo', ver); $('#vp-anot-t').textContent = ver ? 'Anotaciones: sí' : 'Anotaciones: no';
 }
 function zoomA(z, cx, cy) {
@@ -2281,11 +2347,20 @@ function activarGestos() {
     e.preventDefault(); e.stopPropagation(); svg.setPointerCapture(e.pointerId);
     const p = pt(e);
     if (['punto', 'texto', 'foto', 'audio', 'firma'].includes(V.herr)) { nuevaNotaPlano(V.herr, [p]); return; }
-    tr = { h: V.herr, p: [p, p] };
+    tr = V.herr === 'trazo' ? { h: 'trazo', p: [p], c: V.colorTrazo } : { h: V.herr, p: [p, p] };
   });
-  svg.addEventListener('pointermove', e => { if (!tr) return; tr.p[1] = pt(e); pintarNotasPlano(tr); });
+  svg.addEventListener('pointermove', e => {
+    if (!tr) return; const q = pt(e);
+    if (tr.h === 'trazo') { const u = tr.p[tr.p.length - 1]; if (Math.hypot(q[0] - u[0], q[1] - u[1]) > 0.0025 / Math.max(1, V.zoom)) tr.p.push(q); }
+    else tr.p[1] = q;
+    pintarNotasPlano(tr);
+  });
   svg.addEventListener('pointerup', () => {
     if (!tr) return; const t = tr; tr = null;
+    if (t.h === 'trazo') {
+      if (t.p.length < 2) { const tz = trazoEn(t.p[0]); pintarNotasPlano(); if (tz) editarTrazo(tz); return; }
+      return guardarTrazo(t);
+    }
     if (Math.hypot(t.p[1][0] - t.p[0][0], t.p[1][1] - t.p[0][1]) < 0.01) {
       const en = t.h === 'enlace' && enlaceEn(t.p[0]); pintarNotasPlano(); if (en) editarEnlace(en); return;
     }
@@ -2333,15 +2408,86 @@ function pintarNotasPlano(temporal) {
       <g transform="translate(${x},${y}) scale(${esc2})"><rect x="0" y="-22" rx="5" width="${Math.min(260, 26 + tt.length * 6.6)}" height="20" fill="#0A6CD6"/>
       <text x="7" y="-8" font-size="11.5" font-weight="700" fill="#fff">↗ ${esc(tt.length > 34 ? tt.slice(0, 33) + '…' : tt)}${n.geom.pag > 1 ? ' · p.' + n.geom.pag : ''}</text></g></g>`;
   });
-  if (temporal) h += forma(temporal.h, temporal.p, temporal.h === 'cota' ? '#1F4E79' : '#E30613', 3);
+  if (V.trazosVisibles) trazosDelPlano().filter(n => !V.coloresOcultos.has(+n.geom.c || 0)).forEach(n => {
+    h += `<g class="trazo-plano" data-id="${n.id}"><path d="${rutaTrazo(n.geom.p, P)}" fill="none" stroke="${COLORES_TRAZO[+n.geom.c || 0]}" stroke-width="${3.5 * esc2}" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".9"/>
+      <path d="${rutaTrazo(n.geom.p, P)}" fill="none" stroke="transparent" stroke-width="${14 * esc2}"/></g>`;
+  });
+  if (temporal && temporal.h === 'trazo') h += `<path d="${rutaTrazo(temporal.p, P)}" fill="none" stroke="${COLORES_TRAZO[temporal.c]}" stroke-width="${3.5 * esc2}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  else if (temporal) h += forma(temporal.h, temporal.p, temporal.h === 'cota' ? '#1F4E79' : '#E30613', 3);
   (V.coincidencias || []).filter(m => m.pag === V.pag).forEach(m => { h += `<rect x="${m.r[0] * 1000}" y="${m.r[1] * H}" width="${m.r[2] * 1000}" height="${m.r[3] * H}" fill="#FFE600" fill-opacity=".45" stroke="#E3A600" stroke-width="${1.5 * esc2}"/>`; });
   svg.innerHTML = h;
   $$('.nota-plano', svg).forEach(g => g.addEventListener('click', e => { if (V.herr !== 'mover') return; e.stopPropagation(); detalleNota(g.dataset.id); }));
+  $$('.trazo-plano', svg).forEach(g => g.addEventListener('click', e => { if (V.herr !== 'mover') return; e.stopPropagation(); editarTrazo(tabla('Observaciones').get(g.dataset.id)); }));
   $$('.enlace-plano', svg).forEach(g => g.addEventListener('click', e => { if (V.herr !== 'mover') return; e.stopPropagation(); seguirEnlace(g.dataset.id); }));
   $$('.cota-plano', svg).forEach(g => g.addEventListener('click', e => { if (V.herr !== 'mover') return; e.stopPropagation(); editarCota(g.dataset.id); }));
   const es = escalaPlano(); const et = $('#vp-escala'); if (et) et.textContent = es ? 'Escala calibrada' : '';
   const nn = $('#vp-nn'); if (nn) { const k = notasDelPlano().filter(n => n.estado !== 'Cerrada').length; nn.textContent = k || ''; nn.style.display = k ? '' : 'none'; }
 }
+// ---------------------------------------------------------------- Navegación entre planos de todos los bloques
+function planosOrdenados() { return S.planos.slice().sort((a, b) => (a.bid - b.bid) || a.esp.localeCompare(b.esp) || a.titulo.localeCompare(b.titulo)); }
+function navPlanos(pl) {
+  const L = planosOrdenados(), i = L.findIndex(x => x.id === pl.id), ant = L[i - 1], sig = L[i + 1];
+  const grupos = new Map(); L.forEach(x => { const k = BLOQUE[x.bid] ? BLOQUE[x.bid].nombre : 'General'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(x); });
+  return `<div class="vp-nav">
+      <button class="vp-b" ${ant ? `onclick="ir('plano/${ant.id}')" title="Anterior: ${esc(ant.titulo)}"` : 'disabled'}>${ic('izq')}</button>
+      <div class="vp-tit"><b>${esc(pl.titulo)}</b><span>${esc(BLOQUE[pl.bid] ? BLOQUE[pl.bid].nombre : 'General')} · ${esc(pl.esp)} · ${i + 1} de ${L.length}</span>
+        <select id="vp-ir" title="Ir a otro plano"><option value="">Ir a otro plano…</option>${[...grupos].map(([g, xs]) => `<optgroup label="${esc(g)}">${xs.map(x => `<option value="${x.id}" ${x.id === pl.id ? 'selected' : ''}>${esc(x.esp)} · ${esc(x.titulo)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+      <button class="vp-b" ${sig ? `onclick="ir('plano/${sig.id}')" title="Siguiente: ${esc(sig.titulo)}"` : 'disabled'}>${ic('der')}</button></div>`;
+}
+
+// ---------------------------------------------------------------- Dibujo libre con 10 colores (capas por color)
+function nombreColor(i) { const n = JSON.parse(LS.get('nombresColor') || '{}'); return n[i] || NOMBRES_COLOR[i]; }
+function trazosDelPlano() { return (S.cotas || []).filter(n => n.herramienta === 'trazo' && n.origen_id === V.plano.id && (+n.pagina || 1) === V.pag && !n.eliminado && n.geom && n.geom.p && n.geom.p.length > 1); }
+function rutaTrazo(p, P) { return p.map((q, i) => { const a = P(q); return (i ? 'L' : 'M') + a[0].toFixed(1) + ',' + a[1].toFixed(1); }).join(''); }
+function largoTrazo(p) { let s = 0; for (let i = 1; i < p.length; i++) s += largoPts([p[i - 1], p[i]]); return s; }
+function trazoEn(q) {
+  const tol = 0.012 / Math.max(1, V.zoom);
+  return trazosDelPlano().filter(n => !V.coloresOcultos.has(+n.geom.c || 0)).find(n => n.geom.p.some((a, i) => {
+    const b = n.geom.p[i + 1]; if (!b) return Math.hypot(q[0] - a[0], q[1] - a[1]) < tol;
+    const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2));
+    return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy) < tol;
+  }));
+}
+async function guardarTrazo(t) {
+  if (!puede('notas')) { pintarNotasPlano(); return aviso('Su rol no permite dibujar en los planos'); }
+  const p = t.p.map(q => [Math.round(q[0] * 1e5) / 1e5, Math.round(q[1] * 1e5) / 1e5]);
+  await guardarReg('Observaciones', { id: uid(), origen: 'plano', origen_id: V.plano.id, origen_nombre: V.plano.titulo, pagina: V.pag, herramienta: 'trazo', geom: { p, c: t.c }, titulo: 'Dibujo', descripcion: '', estado: '', bloque_id: V.plano.bid, especialidad: V.plano.esp, creado: Date.now(), creado_por: S.yo.email, historial: [] });
+  prepararNotas(); pintarNotasPlano();
+}
+function editarTrazo(n) {
+  if (!n) return;
+  const k = escalaPlano(), c = +n.geom.c || 0;
+  modal('Dibujo · ' + nombreColor(c), esc(n.origen_nombre || ''), `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><i style="width:22px;height:22px;border-radius:50%;background:${COLORES_TRAZO[c]};display:inline-block"></i>
+      <div>${k ? `Longitud: <b>${fmtN(largoTrazo(n.geom.p) * k, 2)} m</b>` : '<span class="nota">Calibre la escala del plano para ver la longitud del dibujo.</span>'}</div></div>
+    <div class="tit-sec">Cambiar color</div><div class="vp-paleta" style="position:static;display:flex">${COLORES_TRAZO.map((x, i) => `<button data-cc="${i}" class="${i === c ? 'activo' : ''}" style="background:${x}" title="${esc(nombreColor(i))}"></button>`).join('')}</div>
+    ${puede('notas') ? `<div class="fila-botones"><button class="btn claro" id="tz-del">${ic('borrar')} Eliminar dibujo</button></div>` : ''}`, 440);
+  $$('[data-cc]').forEach(b => b.addEventListener('click', async () => { if (!puede('notas')) return; n.geom = Object.assign({}, n.geom, { c: +b.dataset.cc }); await guardarReg('Observaciones', n); prepararNotas(); cerrarModal(); pintarNotasPlano(); }));
+  const del = $('#tz-del'); if (del) del.onclick = async () => { await eliminarReg('Observaciones', n.id); prepararNotas(); cerrarModal(); pintarNotasPlano(); };
+}
+/** Sección del panel Capas: cada color se enciende o apaga por separado, con nombre (rubro) y longitud total. */
+function capasColores() {
+  const ts = trazosDelPlano(), k = escalaPlano();
+  const filas = COLORES_TRAZO.map((col, i) => {
+    const mios = ts.filter(n => (+n.geom.c || 0) === i);
+    const largo = mios.reduce((s, n) => s + largoTrazo(n.geom.p), 0);
+    return `<div class="capa-color"><label class="check"><input type="checkbox" data-vc="${i}" ${V.coloresOcultos.has(i) ? '' : 'checked'}><i style="background:${col}"></i></label>
+      <input class="nom-color" data-nc="${i}" value="${esc(nombreColor(i))}" placeholder="${NOMBRES_COLOR[i]}" title="Escriba a qué rubro corresponde este color">
+      <span class="nota">${mios.length}${mios.length && k ? ' · ' + fmtN(largo * k, 2) + ' m' : ''}</span><button class="v3-mini" data-solo-c="${i}" title="Ver solo este color">Solo</button></div>`;
+  }).join('');
+  return `<div class="tit-sec">Dibujos por color</div><label class="check"><input type="checkbox" id="vp-vtrazos" ${V.trazosVisibles ? 'checked' : ''}> Mostrar dibujos (${ts.length})</label>
+    <div class="nota" style="margin:2px 0 6px">Escriba en cada color el rubro que marca (ej.: «Enlucido vertical»). ${k ? 'La longitud usa la escala calibrada.' : 'Calibre la escala para ver longitudes.'}</div>${filas}
+    <div class="fila-botones" style="margin-top:6px"><button class="btn mini gris" id="vp-todosc">Ver todos los colores</button></div>`;
+}
+function activarCapasColores() {
+  const t = $('#vp-vtrazos'); if (!t) return;
+  const guardar = () => { LS.set('coloresOcultos', JSON.stringify([...V.coloresOcultos])); pintarNotasPlano(); };
+  t.addEventListener('change', e => { V.trazosVisibles = e.target.checked; LS.set('verTrazos', e.target.checked ? '1' : '0'); actualizarBotonAnot(); pintarNotasPlano(); });
+  $$('[data-vc]').forEach(i => i.addEventListener('change', () => { const c = +i.dataset.vc; i.checked ? V.coloresOcultos.delete(c) : V.coloresOcultos.add(c); guardar(); }));
+  $$('[data-solo-c]').forEach(b => b.addEventListener('click', () => { const c = +b.dataset.soloC; V.coloresOcultos = new Set(COLORES_TRAZO.map((x, i) => i).filter(i => i !== c)); V.trazosVisibles = true; guardar(); panelCapas(); }));
+  $('#vp-todosc').addEventListener('click', () => { V.coloresOcultos.clear(); V.trazosVisibles = true; guardar(); panelCapas(); });
+  $$('[data-nc]').forEach(i => i.addEventListener('change', () => { const n = JSON.parse(LS.get('nombresColor') || '{}'); n[i.dataset.nc] = i.value.trim(); LS.set('nombresColor', JSON.stringify(n)); const pn = $('#vp-pal-nom'); if (pn && +i.dataset.nc === V.colorTrazo) pn.textContent = nombreColor(V.colorTrazo); }));
+}
+
 // ---------------------------------------------------------------- Enlaces entre planos (implantación → cortes, especialidades, detalles…)
 function enlacesDelPlano() { return (S.cotas || []).filter(n => n.herramienta === 'enlace' && n.origen_id === V.plano.id && (+n.pagina || 1) === V.pag && !n.eliminado && n.geom && n.geom.p && n.geom.p.length > 1); }
 function enlaceEn(q) {
@@ -2465,11 +2611,12 @@ function panelCapas() {
     const grupos = V.occ.getGroups ? V.occ.getGroups() : null;
     if (grupos && Object.keys(grupos).length) capas = Object.keys(grupos).map(id => `<label class="check"><input type="checkbox" data-occ="${esc(id)}" ${grupos[id].visible ? 'checked' : ''}> ${esc(grupos[id].name || id)}</label>`).join('');
   }
-  ladoVisor(`<h3>Capas</h3><div class="tit-sec">Capas del PDF</div>${capas || '<div class="nota">Este plano no tiene capas (CAD exportado sin capas).</div>'}
+  ladoVisor(`<h3>Capas</h3>${capasColores()}<div class="tit-sec">Capas del PDF</div>${capas || '<div class="nota">Este plano no tiene capas (CAD exportado sin capas).</div>'}
     <div class="tit-sec">Anotaciones</div><label class="check"><input type="checkbox" id="vp-vnotas" ${V.notasVisibles ? 'checked' : ''}> Mostrar notas de fiscalización</label>
     <label class="check"><input type="checkbox" id="vp-vcotas" ${V.cotasVisibles ? 'checked' : ''}> Mostrar cotas (${cotasDelPlano().filter(n => n.herramienta === 'cota').length})</label>
     <label class="check"><input type="checkbox" id="vp-venl" ${V.enlacesVisibles ? 'checked' : ''}> Mostrar enlaces a otros planos (${enlacesDelPlano().length})</label>
     ${ESTADOS_NOTA.map(e => `<label class="check"><input type="checkbox" data-est="${e}" ${V.filtroEstados.has(e) ? 'checked' : ''}> <i class="punto-c" style="background:${COLOR_ESTADO[e]}"></i> ${e}</label>`).join('')}`);
+  activarCapasColores();
   $$('[data-occ]').forEach(ch => ch.addEventListener('change', () => { V.occ.setVisibility(ch.dataset.occ, ch.checked); renderPagina(); }));
   $('#vp-vnotas').addEventListener('change', e => { V.notasVisibles = e.target.checked; LS.set('verNotas', e.target.checked ? '1' : '0'); actualizarBotonAnot(); pintarNotasPlano(); });
   $('#vp-venl').addEventListener('change', e => { V.enlacesVisibles = e.target.checked; LS.set('verEnlaces', e.target.checked ? '1' : '0'); pintarNotasPlano(); });
@@ -3952,6 +4099,7 @@ function vBloque(c, p) {
 // En los rubros: cantidad arriba y valor abajo. En bloque, especialidad y capítulo: solo valor.
 function vPresupuesto(c) {
   const F = S.filtros.pre = S.filtros.pre || {};
+  if (F.per && F.per.on) return vPresupuestoPeriodo(c, F);
   S.pexp = S.pexp || new Set();
   const pal = norm(F.q || '').split(/\s+/).filter(Boolean);
   const L = S.R.filter(r => (!F.b || String(r.b) === F.b) && (!F.e || r.e === F.e) && pal.every(p => r.k.includes(p)));
@@ -4004,6 +4152,7 @@ function vPresupuesto(c) {
       <button class="btn mini claro" onclick="${act(() => { const s = todo(); [...s].forEach(k => { if (k.split('|').length === 3) s.delete(k); }); S.pexp = s; mostrar(); })}">Ver capítulos</button>
       <button class="btn mini claro" onclick="${act(() => { S.pexp = todo(); mostrar(); })}">Expandir todo</button>
       <button class="btn mini claro" onclick="${act(() => { S.pexp = new Set(); mostrar(); })}">Contraer todo</button>
+      <button class="btn mini rojo-btn" onclick="${act(() => { F.per = Object.assign(periodoInicial(), F.per || {}, { on: true }); mostrar(); })}">${ic('calendario')} Ejecutado por periodo</button>
       <button class="btn mini" onclick="compartirPdf('#pre-cont','Presupuesto')">${ic('compartir')} PDF / Compartir</button>
       <button class="btn mini gris" onclick="${act(() => csvPresupuesto(L))}">${ic('excel')} Excel (CSV)</button></div>
     <div class="tabla-cont"><table class="tabla t-pre"><thead><tr><th>N°</th><th class="solo-escritorio">Código</th><th>Descripción</th><th class="n">P.U.</th>
@@ -4020,6 +4169,69 @@ function csvPresupuesto(L) {
   L.slice().sort((a, b) => a.b - b.b || a.n - b.n).forEach(r => { const e = Math.min(r.ea, r.q); f.push([BLOQUE[r.b] ? BLOQUE[r.b].nombre : r.bx, r.e, r.c, r.n, r.cod, r.d, r.u, num(r.q), num(r.pu), num(r.monto), num(e), num(e * r.pu), num(r.monto - e * r.pu)]); });
   const txt = '﻿' + f.map(x => x.map(v => /[;"\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(';')).join('\n');
   bajarBlob(new Blob([txt], { type: 'text/csv;charset=utf-8' }), 'Presupuesto_' + hoyISO() + '.csv');
+}
+
+// ---------------------------------------------------------------- Ejecutado en un periodo (fechas elegidas en el calendario)
+function periodoInicial() {
+  const h = new Date(), d = new Date(h.getFullYear(), h.getMonth(), 1);
+  const iso = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  return { desde: iso(d), hasta: iso(h) };
+}
+/** Meses del cronograma que caen dentro del periodo (la ejecución del Excel es mensual). */
+function mesesDelPeriodo(desde, hasta) {
+  if (!S.datos.fechaInicio || !desde || !hasta) return [];
+  const a = new Date(desde + 'T00:00:00'), b = new Date(hasta + 'T23:59:59'), out = [];
+  for (let m = 0; m < S.datos.meses; m++) { const i = fechaMes(m, false), f = fechaMes(m, true); if (i && f && i <= b && f >= new Date(a.getFullYear(), a.getMonth(), a.getDate())) out.push(m); }
+  return out;
+}
+function vPresupuestoPeriodo(c, F) {
+  const P = F.per, conFechas = !!S.datos.fechaInicio;
+  if (!conFechas) { if (P.mD === undefined) { P.mD = Math.max(0, S.corte - 1); P.mH = Math.max(0, S.corte - 1); } }
+  const meses = conFechas ? mesesDelPeriodo(P.desde, P.hasta) : Array.from({ length: Math.max(0, P.mH - P.mD + 1) }, (x, i) => P.mD + i);
+  S.pexpP = S.pexpP || null;
+  const ejP = (r) => meses.reduce((s, m) => s + (r.ejec[m] || 0), 0);
+  const L = S.R.filter(r => (!F.b || String(r.b) === F.b) && (!F.e || r.e === F.e)).map(r => ({ r, q: ejP(r) })).filter(x => x.q > 1e-9);
+  const ordenE = S.datos.especialidades;
+  const arbol = new Map();
+  L.forEach(x => { if (!arbol.has(x.r.b)) arbol.set(x.r.b, new Map()); const be = arbol.get(x.r.b); if (!be.has(x.r.e)) be.set(x.r.e, []); be.get(x.r.e).push(x); });
+  const val = (xs) => xs.reduce((s, x) => s + x.q * x.r.pu, 0), tot = val(L);
+  const cerrados = S.pexpP || (S.pexpP = new Set());
+  const tog = (k) => act(() => { cerrados.has(k) ? cerrados.delete(k) : cerrados.add(k); mostrar(); });
+  const fmtD = (iso) => iso ? iso.split('-').reverse().join('/') : '';
+  let h = '';
+  [...arbol.keys()].sort((a, b) => a - b).forEach(bid => {
+    const be = arbol.get(bid), xsB = [].concat(...be.values()), kB = 'B' + bid;
+    h += `<tr class="pr-n1 fila" onclick="${tog(kB)}"><td colspan="3"><span class="pj-tog">${cerrados.has(kB) ? '▸' : '▾'}</span>${esc(BLOQUE[bid] ? BLOQUE[bid].nombre : 'Bloque ' + bid)} <span class="nota">${xsB.length} rubros ejecutados</span></td><td></td><td class="n"><b>${fmt$(val(xsB), 2)}</b></td><td class="n solo-escritorio">${tot ? fmtP(val(xsB) / tot, 1) : ''}</td></tr>`;
+    if (cerrados.has(kB)) return;
+    [...be.keys()].sort((a, b) => ordenE.indexOf(a) - ordenE.indexOf(b)).forEach(e => {
+      const xs = be.get(e), kE = kB + '|' + e;
+      h += `<tr class="pr-n2 fila" onclick="${tog(kE)}"><td colspan="3"><span class="pj-tog">${cerrados.has(kE) ? '▸' : '▾'}</span>${esc(e)}</td><td></td><td class="n"><b>${fmt$(val(xs), 2)}</b></td><td class="n solo-escritorio">${tot ? fmtP(val(xs) / tot, 1) : ''}</td></tr>`;
+      if (cerrados.has(kE)) return;
+      xs.slice().sort((a, b) => a.r.n - b.r.n).forEach(({ r, q }) => {
+        h += `<tr class="pr-n4 fila" onclick="detalleRubro(${r.n})"><td class="pr-num">${r.n}</td><td class="solo-escritorio">${esc(r.cod)}</td><td>${esc(r.d)}<div class="nota">${esc(r.c)}</div></td><td class="n">${fmt$(r.pu, 2)}</td>
+          <td class="n"><div class="pr-q">${fmtN(q, 2)} <span>${esc(r.u)}</span></div><div class="pr-v">${fmt$(q * r.pu, 2)}</div></td><td class="n solo-escritorio">${fmtP(r.q ? q / r.q : 0, 1)}<div class="nota">de ${fmtN(r.q, 2)} ${esc(r.u)}</div></td></tr>`;
+      });
+    });
+  });
+  const aviso0 = !meses.length ? 'El periodo elegido no coincide con ningún mes del cronograma.' : '';
+  c.innerHTML = migas([['Inicio', 'inicio'], ['Presupuesto', 'presupuesto'], ['Ejecutado por periodo']]) + `<div class="tarjeta" id="pre-cont"><h2>${conFechas ? `Ejecutado del ${esc(fmtD(P.desde))} al ${esc(fmtD(P.hasta))}` : `Ejecutado de ${esc(S.meses[P.mD].l)} a ${esc(S.meses[P.mH].l)}`}<span class="der">${L.length} rubros · ${fmt$(tot, 2)}</span></h2>
+    <div class="filtros no-pdf periodo">
+      ${conFechas ? `<label>Desde <input type="date" id="per-d" value="${esc(P.desde || '')}"></label><label>Hasta <input type="date" id="per-h" value="${esc(P.hasta || '')}"></label>`
+        : `<label>Desde <select id="per-md">${S.meses.map((m, i) => `<option value="${i}" ${i === P.mD ? 'selected' : ''}>${esc(m.l)}</option>`).join('')}</select></label><label>Hasta <select id="per-mh">${S.meses.map((m, i) => `<option value="${i}" ${i === P.mH ? 'selected' : ''}>${esc(m.l)}</option>`).join('')}</select></label>`}
+      <select onchange="S.filtros.pre.b=this.value;mostrar()"><option value="">Todos los bloques</option>${BLOQUES.map(b => `<option value="${b.id}" ${F.b === String(b.id) ? 'selected' : ''}>${b.fuera ? 'EX' : b.id} · ${esc(b.nombre)}</option>`).join('')}</select>
+      <select onchange="S.filtros.pre.e=this.value;mostrar()"><option value="">Todas las especialidades</option>${ordenE.map(e => `<option ${F.e === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>
+    <div class="fila-botones no-pdf" style="margin:0 0 12px">
+      ${!conFechas ? '' : [['Este mes', 0], ['Mes anterior', 1]].map(([t, k]) => `<button class="btn mini claro" onclick="${act(() => { const h = new Date(), a = new Date(h.getFullYear(), h.getMonth() - k, 1), b = k ? new Date(h.getFullYear(), h.getMonth(), 0) : h; const iso = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); F.per.desde = iso(a); F.per.hasta = iso(b); mostrar(); })}">${t}</button>`).join('')}
+      <button class="btn mini claro" onclick="${act(() => { if (conFechas) { const f = new Date(S.datos.fechaInicio); F.per.desde = f.getFullYear() + '-' + String(f.getMonth() + 1).padStart(2, '0') + '-' + String(f.getDate()).padStart(2, '0'); F.per.hasta = periodoInicial().hasta; } else { F.per.mD = 0; F.per.mH = Math.max(0, S.corte - 1); } mostrar(); })}">Desde el inicio</button>
+      <button class="btn mini" onclick="compartirPdf('#pre-cont','Ejecutado ${esc(fmtD(P.desde))} al ${esc(fmtD(P.hasta))}')">${ic('compartir')} PDF / Compartir</button>
+      <button class="btn mini gris" onclick="${act(() => { F.per.on = false; mostrar(); })}">${ic('cerrar')} Volver al presupuesto completo</button></div>
+    ${meses.length ? `<div class="nota" style="margin-bottom:8px">Meses del cronograma incluidos: <b>${meses.map(m => esc(S.meses[m].l)).join(', ')}</b>. La ejecución del Excel de seguimiento es mensual: cada mes que toca el periodo se cuenta completo.${conFechas ? '' : ' (El Excel no tiene fecha de inicio del proyecto; por eso el periodo se elige por meses del cronograma.)'}</div>` : ''}
+    <div class="tabla-cont"><table class="tabla t-pre"><thead><tr><th>N°</th><th class="solo-escritorio">Código</th><th>Descripción</th><th class="n">P.U.</th><th class="n">Ejecutado en el periodo<small>cantidad / valor</small></th><th class="n solo-escritorio">% del rubro</th></tr></thead>
+      <tbody>${h || `<tr><td colspan="6"><div class="vacio">${aviso0 || 'No hay cantidades ejecutadas en este periodo.'}</div></td></tr>`}</tbody>
+      <tfoot><tr><td colspan="4">TOTAL EJECUTADO EN EL PERIODO</td><td class="n">${fmt$(tot, 2)}</td><td class="solo-escritorio"></td></tr></tfoot></table></div></div>`;
+  if (!conFechas) { const cm = () => { const a = +$('#per-md').value, z = +$('#per-mh').value; F.per.mD = Math.min(a, z); F.per.mH = Math.max(a, z); mostrar(); }; $('#per-md').addEventListener('change', cm); $('#per-mh').addEventListener('change', cm); return; }
+  const cambio = () => { const d = $('#per-d').value, h2 = $('#per-h').value; if (d && h2 && d > h2) return aviso('La fecha «Desde» debe ser anterior a «Hasta»'); F.per.desde = d; F.per.hasta = h2; mostrar(); };
+  $('#per-d').addEventListener('change', cambio); $('#per-h').addEventListener('change', cambio);
 }
 
 /* ===== especificaciones.js ===== */
