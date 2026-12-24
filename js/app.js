@@ -2225,12 +2225,13 @@ const HERRAMIENTAS = [['mover', 'Mover / seleccionar', 'mano'], ['punto', 'Punto
   ['texto', 'Texto', 'texto'], ['foto', 'Foto', 'camara'], ['audio', 'Audio', 'audio'], ['firma', 'Firma', 'firma'], ['cota', 'Cota (medida)', 'regla'], ['escala', 'Escala', 'escala'], ['enlace', 'Enlace a otro plano', 'enlace'], ['trazo', 'Dibujo libre (colores)', 'lapiz']];
 /** 10 colores del dibujo libre (para marcar en obra las cantidades de distintos rubros). */
 const COLORES_TRAZO = ['#E30613', '#0A6CD6', '#1E9E4A', '#F2C200', '#F28C28', '#8E44AD', '#E84393', '#00B5D8', '#8B5A2B', '#222222'];
+const GROSORES = [[1.5, 'Fino'], [3, 'Medio'], [5, 'Grueso'], [8, 'Muy grueso'], [14, 'Marcador']];
 const NOMBRES_COLOR = ['Rojo', 'Azul', 'Verde', 'Amarillo', 'Naranja', 'Morado', 'Rosado', 'Celeste', 'Café', 'Negro'];
 IC.enlace = '<path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/>';
 IC.regla = '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>';
 IC.escala = '<path d="M3 12h18M3 8v8M21 8v8M8 10v4M13 10v4M17 11v2"/>';
 IC.mano = '<path d="M8 13V5.5a1.5 1.5 0 013 0V12M11 11V4.5a1.5 1.5 0 013 0V12M14 11.5V6a1.5 1.5 0 013 0v8a7 7 0 01-7 7h-.5A6.5 6.5 0 015 17.6L3.4 14a1.5 1.5 0 012.6-1.4L8 15"/>';
-const V = { pdf: null, pag: 1, zoom: 1, occ: null, herr: 'mover', texto: null, coincidencias: [], filtroEstados: new Set(ESTADOS_NOTA), notasVisibles: LS.get('verNotas') !== '0', cotasVisibles: LS.get('verCotas') !== '0', enlacesVisibles: LS.get('verEnlaces') !== '0', trazosVisibles: LS.get('verTrazos') !== '0', colorTrazo: +LS.get('colorTrazo') || 0, coloresOcultos: new Set(JSON.parse(LS.get('coloresOcultos') || '[]')), render: null };
+const V = { pdf: null, pag: 1, zoom: 1, occ: null, herr: 'mover', texto: null, coincidencias: [], filtroEstados: new Set(ESTADOS_NOTA), notasVisibles: LS.get('verNotas') !== '0', cotasVisibles: LS.get('verCotas') !== '0', enlacesVisibles: LS.get('verEnlaces') !== '0', trazosVisibles: LS.get('verTrazos') !== '0', colorTrazo: +LS.get('colorTrazo') || 0, grosor: +LS.get('grosorTrazo') || 3, coloresOcultos: new Set(JSON.parse(LS.get('coloresOcultos') || '[]')), render: null };
 
 async function vVisorPlano(c, p) {
   const id = p[0], pl = S.planos.find(x => x.id === id);
@@ -2250,12 +2251,14 @@ async function vVisorPlano(c, p) {
     </div>
     ${puede('notas') ? `<div class="vp-herr">${HERRAMIENTAS.map(h => `<button data-h="${h[0]}" class="${h[0] === 'mover' ? 'activo' : ''}" title="${h[1]}">${ic(h[2])}<span>${h[1].split(' /')[0]}</span></button>`).join('')}</div>
       <div class="vp-paleta oculto" id="vp-paleta"><span class="nota">Color:</span>${COLORES_TRAZO.map((c, i) => `<button data-col="${i}" class="${i === V.colorTrazo ? 'activo' : ''}" style="background:${c}" title="${NOMBRES_COLOR[i]}: ${esc(nombreColor(i))}"></button>`).join('')}
+        <span class="vp-sep"></span><span class="nota">Grosor:</span>${GROSORES.map(([g, t]) => `<button data-gr="${g}" class="gr ${g === V.grosor ? 'activo' : ''}" title="${t}"><i style="height:${Math.max(2, Math.min(14, g))}px"></i></button>`).join('')}
         <span class="vp-pal-nom" id="vp-pal-nom">${esc(nombreColor(V.colorTrazo))}</span><button class="btn mini claro" onclick="panelCapas()">${ic('capas')} Ver / ocultar colores</button></div>` : ''}
     <div class="vp-area"><div class="vp-cuerpo" id="vp-cuerpo"><div class="vp-cargando" id="vp-estado"><div class="girando"></div>Abriendo plano…</div><div class="vp-pagina" id="vp-pagina"><canvas id="vp-canvas"></canvas><svg id="vp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></div></div>
     <div class="vp-lado oculto" id="vp-lado"></div></div></div>`;
   $$('.vp-barra [data-a]').forEach(b => b.addEventListener('click', () => accionVisor(b.dataset.a)));
   $$('.vp-herr [data-h]').forEach(b => b.addEventListener('click', () => { V.herr = b.dataset.h; $$('.vp-herr [data-h]').forEach(x => x.classList.toggle('activo', x === b)); $('#vp-cuerpo').classList.toggle('dibujando', V.herr !== 'mover'); const pa = $('#vp-paleta'); if (pa) pa.classList.toggle('oculto', V.herr !== 'trazo'); }));
   $$('#vp-paleta [data-col]').forEach(b => b.addEventListener('click', () => { V.colorTrazo = +b.dataset.col; LS.set('colorTrazo', V.colorTrazo); V.coloresOcultos.delete(V.colorTrazo); $$('#vp-paleta [data-col]').forEach(x => x.classList.toggle('activo', x === b)); $('#vp-pal-nom').textContent = nombreColor(V.colorTrazo); pintarNotasPlano(); }));
+  $$('#vp-paleta [data-gr]').forEach(b => b.addEventListener('click', () => { V.grosor = +b.dataset.gr; LS.set('grosorTrazo', V.grosor); $$('#vp-paleta [data-gr]').forEach(x => x.classList.toggle('activo', x === b)); }));
   const sel = $('#vp-ir'); if (sel) sel.addEventListener('change', () => { if (sel.value) ir('plano/' + sel.value); });
   try {
     if (!window.pdfjsLib) throw new Error('No se cargó el visor de PDF');
@@ -2347,7 +2350,7 @@ function activarGestos() {
     e.preventDefault(); e.stopPropagation(); svg.setPointerCapture(e.pointerId);
     const p = pt(e);
     if (['punto', 'texto', 'foto', 'audio', 'firma'].includes(V.herr)) { nuevaNotaPlano(V.herr, [p]); return; }
-    tr = V.herr === 'trazo' ? { h: 'trazo', p: [p], c: V.colorTrazo } : { h: V.herr, p: [p, p] };
+    tr = V.herr === 'trazo' ? { h: 'trazo', p: [p], c: V.colorTrazo, w: V.grosor } : { h: V.herr, p: [p, p] };
   });
   svg.addEventListener('pointermove', e => {
     if (!tr) return; const q = pt(e);
@@ -2376,7 +2379,7 @@ function pintarNotasPlano(temporal) {
   const svg = $('#vp-svg'); if (!svg || !V.base) return;
   const H = 1000 * V.base.height / V.base.width;
   const P = (q) => [q[0] * 1000, q[1] * H];
-  const esc2 = 1 / Math.max(0.3, V.zoom);
+  const esc2 = 1;   // etiquetas, textos y líneas en unidades del plano: crecen y se achican con el zoom
   const forma = (h, p, col, ancho) => {
     const a = P(p[0]), b = p[1] ? P(p[1]) : a;
     const sw = ancho * esc2;
@@ -2409,10 +2412,10 @@ function pintarNotasPlano(temporal) {
       <text x="7" y="-8" font-size="11.5" font-weight="700" fill="#fff">↗ ${esc(tt.length > 34 ? tt.slice(0, 33) + '…' : tt)}${n.geom.pag > 1 ? ' · p.' + n.geom.pag : ''}</text></g></g>`;
   });
   if (V.trazosVisibles) trazosDelPlano().filter(n => !V.coloresOcultos.has(+n.geom.c || 0)).forEach(n => {
-    h += `<g class="trazo-plano" data-id="${n.id}"><path d="${rutaTrazo(n.geom.p, P)}" fill="none" stroke="${COLORES_TRAZO[+n.geom.c || 0]}" stroke-width="${3.5 * esc2}" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".9"/>
-      <path d="${rutaTrazo(n.geom.p, P)}" fill="none" stroke="transparent" stroke-width="${14 * esc2}"/></g>`;
+    h += `<g class="trazo-plano" data-id="${n.id}"><path d="${rutaTrazo(n.geom.p, P)}" fill="none" stroke="${COLORES_TRAZO[+n.geom.c || 0]}" stroke-width="${+n.geom.w || 3.5}" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="${(+n.geom.w || 3.5) >= 14 ? .45 : .9}"/>
+      <path d="${rutaTrazo(n.geom.p, P)}" fill="none" stroke="transparent" stroke-width="${Math.max(14, (+n.geom.w || 3.5) + 8)}"/></g>`;
   });
-  if (temporal && temporal.h === 'trazo') h += `<path d="${rutaTrazo(temporal.p, P)}" fill="none" stroke="${COLORES_TRAZO[temporal.c]}" stroke-width="${3.5 * esc2}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (temporal && temporal.h === 'trazo') h += `<path d="${rutaTrazo(temporal.p, P)}" fill="none" stroke="${COLORES_TRAZO[temporal.c]}" stroke-width="${temporal.w || 3.5}" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="${temporal.w >= 14 ? .45 : 1}"/>`;
   else if (temporal) h += forma(temporal.h, temporal.p, temporal.h === 'cota' ? '#1F4E79' : '#E30613', 3);
   (V.coincidencias || []).filter(m => m.pag === V.pag).forEach(m => { h += `<rect x="${m.r[0] * 1000}" y="${m.r[1] * H}" width="${m.r[2] * 1000}" height="${m.r[3] * H}" fill="#FFE600" fill-opacity=".45" stroke="#E3A600" stroke-width="${1.5 * esc2}"/>`; });
   svg.innerHTML = h;
@@ -2451,7 +2454,7 @@ function trazoEn(q) {
 async function guardarTrazo(t) {
   if (!puede('notas')) { pintarNotasPlano(); return aviso('Su rol no permite dibujar en los planos'); }
   const p = t.p.map(q => [Math.round(q[0] * 1e5) / 1e5, Math.round(q[1] * 1e5) / 1e5]);
-  await guardarReg('Observaciones', { id: uid(), origen: 'plano', origen_id: V.plano.id, origen_nombre: V.plano.titulo, pagina: V.pag, herramienta: 'trazo', geom: { p, c: t.c }, titulo: 'Dibujo', descripcion: '', estado: '', bloque_id: V.plano.bid, especialidad: V.plano.esp, creado: Date.now(), creado_por: S.yo.email, historial: [] });
+  await guardarReg('Observaciones', { id: uid(), origen: 'plano', origen_id: V.plano.id, origen_nombre: V.plano.titulo, pagina: V.pag, herramienta: 'trazo', geom: { p, c: t.c, w: t.w || 3 }, titulo: 'Dibujo', descripcion: '', estado: '', bloque_id: V.plano.bid, especialidad: V.plano.esp, creado: Date.now(), creado_por: S.yo.email, historial: [] });
   prepararNotas(); pintarNotasPlano();
 }
 function editarTrazo(n) {
@@ -2459,8 +2462,10 @@ function editarTrazo(n) {
   const k = escalaPlano(), c = +n.geom.c || 0;
   modal('Dibujo · ' + nombreColor(c), esc(n.origen_nombre || ''), `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><i style="width:22px;height:22px;border-radius:50%;background:${COLORES_TRAZO[c]};display:inline-block"></i>
       <div>${k ? `Longitud: <b>${fmtN(largoTrazo(n.geom.p) * k, 2)} m</b>` : '<span class="nota">Calibre la escala del plano para ver la longitud del dibujo.</span>'}</div></div>
+    <div class="tit-sec">Cambiar grosor</div><div class="vp-paleta" style="position:static;display:flex">${GROSORES.map(([g, t]) => `<button data-gg="${g}" class="gr ${g === (+n.geom.w || 3.5) ? 'activo' : ''}" title="${t}"><i style="height:${Math.max(2, Math.min(14, g))}px;background:${COLORES_TRAZO[c]}"></i></button>`).join('')}</div>
     <div class="tit-sec">Cambiar color</div><div class="vp-paleta" style="position:static;display:flex">${COLORES_TRAZO.map((x, i) => `<button data-cc="${i}" class="${i === c ? 'activo' : ''}" style="background:${x}" title="${esc(nombreColor(i))}"></button>`).join('')}</div>
     ${puede('notas') ? `<div class="fila-botones"><button class="btn claro" id="tz-del">${ic('borrar')} Eliminar dibujo</button></div>` : ''}`, 440);
+  $$('[data-gg]').forEach(b => b.addEventListener('click', async () => { if (!puede('notas')) return; n.geom = Object.assign({}, n.geom, { w: +b.dataset.gg }); await guardarReg('Observaciones', n); prepararNotas(); cerrarModal(); pintarNotasPlano(); }));
   $$('[data-cc]').forEach(b => b.addEventListener('click', async () => { if (!puede('notas')) return; n.geom = Object.assign({}, n.geom, { c: +b.dataset.cc }); await guardarReg('Observaciones', n); prepararNotas(); cerrarModal(); pintarNotasPlano(); }));
   const del = $('#tz-del'); if (del) del.onclick = async () => { await eliminarReg('Observaciones', n.id); prepararNotas(); cerrarModal(); pintarNotasPlano(); };
 }

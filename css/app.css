@@ -798,3 +798,7 @@ body.con-visor3d #nav-inf{display:none}
 .capa-color{display:flex;align-items:center;gap:6px;padding:3px 0}.capa-color label i{width:16px;height:16px;border-radius:50%;display:inline-block}
 .capa-color .nom-color{flex:1;min-width:0;padding:4px 6px;border:1px solid #dde2e7;border-radius:6px;font:inherit;font-size:12.5px}
 .trazo-plano{cursor:pointer}
+.vp-paleta .gr{width:34px;height:26px;border:1px solid #cfd6de;border-radius:6px;background:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0 5px}
+.vp-paleta .gr i{display:block;width:100%;border-radius:4px;background:#1d2733}
+.vp-paleta .gr.activo{box-shadow:0 0 0 2px #1d2733;border-color:#1d2733}
+.vp-sep{width:1px;height:22px;background:#dde2e7;margin:0 4px}
